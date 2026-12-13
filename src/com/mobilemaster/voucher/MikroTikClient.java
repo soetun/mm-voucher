@@ -1,0 +1,262 @@
+package com.mobilemaster.voucher;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import javax.net.SocketFactory;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Minimal MikroTik RouterOS API client (raw TCP, port 8728).
+ *
+ * Pure Java with no Android imports, so the protocol logic can also be
+ * tested on a desktop JVM against a mock server.
+ *
+ * Protocol summary:
+ *  - A "sentence" is a sequence of length-prefixed "words" terminated by
+ *    a single zero byte (an empty word).
+ *  - Word length encoding:
+ *      len < 0x80        : 1 byte
+ *      len < 0x4000      : 2 bytes, value | 0x8000
+ *      len < 0x200000    : 3 bytes, value | 0xC00000
+ *      len < 0x10000000  : 4 bytes, value | 0xE0000000
+ *      otherwise         : 0xF0 followed by 4-byte length
+ *  - Replies are sentences starting with !re (data row), !done (end),
+ *    !trap (error, followed by !done) or !fatal (connection closing).
+ */
+public class MikroTikClient {
+
+    /** Error reported by the router (!trap / !fatal) or a protocol problem. */
+    public static class MikroTikException extends Exception {
+        public final boolean trap;
+        public MikroTikException(String message, boolean trap) {
+            super(message);
+            this.trap = trap;
+        }
+    }
+
+    /** Parsed reply: data rows from !re sentences plus attributes on !done. */
+    public static class Reply {
+        public final List<Map<String, String>> rows = new ArrayList<>();
+        public final Map<String, String> doneAttrs = new LinkedHashMap<>();
+    }
+
+    private Socket socket;
+    private InputStream in;
+    private OutputStream out;
+
+    /**
+     * Connect and log in. Supports both the modern plain login
+     * (RouterOS >= 6.43) and the legacy MD5 challenge-response login.
+     */
+    public void connect(String host, int port, String username, String password)
+            throws IOException, MikroTikException {
+        connect(host, port, username, password, null, 5000);
+    }
+    public void connect(String host, int port, String username, String password,
+                        SocketFactory factory, int connectTimeoutMs)
+            throws IOException, MikroTikException {
+        socket = factory != null ? factory.createSocket() : new Socket();
+        try {
+        socket.connect(new InetSocketAddress(host, port), connectTimeoutMs);
+        } catch (IOException e) { close(); throw e; }
+        try {
+            socket.setSoTimeout(10000);
+            in = socket.getInputStream();
+            out = socket.getOutputStream();
+            // RouterOS >= 6.43 (incl. 6.49.24): plain login succeeds here
+            // with a bare !done and no =ret=.
+            Reply reply = commandRaw("/login",
+                    "=name=" + username,
+                    "=password=" + password);
+            String challenge = reply.doneAttrs.get("ret");
+            if (challenge != null && !challenge.isEmpty()) {
+                // Older RouterOS: !done carries =ret=<challenge>; answer it.
+                commandRaw("/login",
+                        "=name=" + username,
+                        "=response=" + loginResponse(password, challenge));
+            }
+        } catch (IOException | MikroTikException e) {
+            close();
+            throw e;
+        }
+    }
+
+    public void close() {
+        try { if (socket != null) socket.close(); } catch (IOException ignored) {}
+        socket = null;
+    }
+
+    /** Send one command sentence and return the parsed reply. Throws on !trap. */
+    public Reply command(String... words) throws IOException, MikroTikException {
+        return commandRaw(words);
+    }
+
+    private Reply commandRaw(String... words) throws IOException, MikroTikException {
+        writeSentence(words);
+        Reply reply = new Reply();
+        String trapMessage = null;
+        while (true) {
+            List<String> sentence = readSentence();
+            if (sentence.isEmpty()) continue;
+            String type = sentence.get(0);
+            Map<String, String> attrs = parseAttrs(sentence);
+            if ("!re".equals(type)) {
+                reply.rows.add(attrs);
+            } else if ("!done".equals(type)) {
+                reply.doneAttrs.putAll(attrs);
+                if (trapMessage != null) {
+                    throw new MikroTikException(trapMessage, true);
+                }
+                return reply;
+            } else if ("!trap".equals(type)) {
+                trapMessage = attrs.getOrDefault("message", "Router error");
+                // !done follows; keep reading until it arrives.
+            } else if ("!fatal".equals(type)) {
+                String msg = attrs.getOrDefault("message", "Connection closed by router");
+                throw new MikroTikException(msg, true);
+            }
+            // Unknown sentence types are ignored.
+        }
+    }
+
+    private Map<String, String> parseAttrs(List<String> sentence) {
+        Map<String, String> attrs = new LinkedHashMap<>();
+        for (int i = 1; i < sentence.size(); i++) {
+            String w = sentence.get(i);
+            if (w.startsWith("=")) {
+                int eq = w.indexOf('=', 1);
+                if (eq > 0) {
+                    attrs.put(w.substring(1, eq), w.substring(eq + 1));
+                } else {
+                    attrs.put(w.substring(1), "");
+                }
+            }
+        }
+        return attrs;
+    }
+
+    // ---- wire encoding ----
+
+    private void writeSentence(String... words) throws IOException {
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        for (String word : words) {
+            byte[] bytes = word.getBytes(StandardCharsets.UTF_8);
+            writeLength(buf, bytes.length);
+            buf.write(bytes);
+        }
+        buf.write(0); // end of sentence
+        out.write(buf.toByteArray());
+        out.flush();
+    }
+
+    static void writeLength(ByteArrayOutputStream buf, int len) {
+        if (len < 0x80) {
+            buf.write(len);
+        } else if (len < 0x4000) {
+            int v = len | 0x8000;
+            buf.write((v >> 8) & 0xFF);
+            buf.write(v & 0xFF);
+        } else if (len < 0x200000) {
+            int v = len | 0xC00000;
+            buf.write((v >> 16) & 0xFF);
+            buf.write((v >> 8) & 0xFF);
+            buf.write(v & 0xFF);
+        } else if (len < 0x10000000) {
+            int v = len | 0xE0000000;
+            buf.write((v >> 24) & 0xFF);
+            buf.write((v >> 16) & 0xFF);
+            buf.write((v >> 8) & 0xFF);
+            buf.write(v & 0xFF);
+        } else {
+            buf.write(0xF0);
+            buf.write((len >> 24) & 0xFF);
+            buf.write((len >> 16) & 0xFF);
+            buf.write((len >> 8) & 0xFF);
+            buf.write(len & 0xFF);
+        }
+    }
+
+    private List<String> readSentence() throws IOException, MikroTikException {
+        List<String> words = new ArrayList<>();
+        while (true) {
+            String word = readWord();
+            if (word.isEmpty()) return words; // zero-length word ends the sentence
+            words.add(word);
+        }
+    }
+
+    private String readWord() throws IOException, MikroTikException {
+        int len = readLength();
+        if (len == 0) return "";
+        byte[] bytes = new byte[len];
+        int read = 0;
+        while (read < len) {
+            int n = in.read(bytes, read, len - read);
+            if (n < 0) throw new IOException("Connection closed by router");
+            read += n;
+        }
+        return new String(bytes, StandardCharsets.UTF_8);
+    }
+
+    private int readLength() throws IOException, MikroTikException {
+        int b = in.read();
+        if (b < 0) throw new IOException("Connection closed by router");
+        if ((b & 0x80) == 0) {
+            return b;
+        } else if ((b & 0xC0) == 0x80) {
+            return ((b & 0x3F) << 8) | readByte();
+        } else if ((b & 0xE0) == 0xC0) {
+            return ((b & 0x1F) << 16) | (readByte() << 8) | readByte();
+        } else if ((b & 0xF0) == 0xE0) {
+            return ((b & 0x0F) << 24) | (readByte() << 16) | (readByte() << 8) | readByte();
+        } else if (b == 0xF0) {
+            return (readByte() << 24) | (readByte() << 16) | (readByte() << 8) | readByte();
+        }
+        throw new MikroTikException("Invalid length byte from router: " + b, false);
+    }
+
+    private int readByte() throws IOException {
+        int b = in.read();
+        if (b < 0) throw new IOException("Connection closed by router");
+        return b;
+    }
+
+    // ---- helpers for legacy login ----
+
+    static byte[] hexToBytes(String hex) {
+        byte[] out = new byte[hex.length() / 2];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = (byte) Integer.parseInt(hex.substring(i * 2, i * 2 + 2), 16);
+        }
+        return out;
+    }
+
+    /** Legacy login response: "00" + MD5(0x00 + password + challenge). */
+    static String loginResponse(String password, String challengeHex)
+            throws MikroTikException {
+        return "00" + md5Hex(password, hexToBytes(challengeHex));
+    }
+
+    static String md5Hex(String password, byte[] challenge) throws MikroTikException {
+        try {
+            MessageDigest md = MessageDigest.getInstance("MD5");
+            md.update((byte) 0);
+            md.update(password.getBytes(StandardCharsets.UTF_8));
+            md.update(challenge);
+            StringBuilder sb = new StringBuilder();
+            for (byte b : md.digest()) sb.append(String.format("%02x", b));
+            return sb.toString();
+        } catch (Exception e) {
+            throw new MikroTikException("MD5 failed: " + e.getMessage(), false);
+        }
+    }
+}

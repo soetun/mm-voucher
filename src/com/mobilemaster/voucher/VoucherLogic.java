@@ -1,0 +1,469 @@
+package com.mobilemaster.voucher;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Pure logic for the v3.4 Vouchers + Customers pages (like Master Soe's
+ * screenshots): voucher status/filter/batch and customer merging.
+ * No Android dependencies so it is unit-testable on the JVM.
+ */
+public final class VoucherLogic {
+    private VoucherLogic() { }
+
+    // Voucher status codes
+    public static final int ALL = -1;
+    public static final int UNUSED = 0;
+    public static final int PRINTED = 1;
+    public static final int IN_USE = 2;
+    public static final int ONLINE = 3;
+    public static final int EXPIRED = 4;
+
+    public static long parseLong(String v) {
+        if (v == null) return 0;
+        try { return Long.parseLong(v.trim()); } catch (Exception e) { return 0; }
+    }
+
+    /** RouterOS duration ("1d2h3m4s", "01:02:03") to seconds. */
+    public static long durationSeconds(String v) {
+        if (v == null || v.isEmpty()) return 0;
+        long total = 0;
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("(\\d+)\\s*([wdhms])").matcher(v);
+        boolean any = false;
+        while (m.find()) {
+            any = true;
+            long n = Long.parseLong(m.group(1));
+            switch (m.group(2)) {
+                case "w": total += n * 604800; break;
+                case "d": total += n * 86400; break;
+                case "h": total += n * 3600; break;
+                case "m": total += n * 60; break;
+                default: total += n; break;
+            }
+        }
+        if (any) return total;
+        String[] parts = v.split(":");
+        if (parts.length == 3) {
+            try {
+                return Long.parseLong(parts[0]) * 3600
+                        + Long.parseLong(parts[1]) * 60
+                        + Long.parseLong(parts[2]);
+            } catch (Exception ignored) { }
+        }
+        return 0;
+    }
+
+    /**
+     * Status of one hotspot user row.
+     * Expired (disabled / limit reached) wins, then Online now (in
+     * /ip/hotspot/active), then In use (used some), then Printed,
+     * else Unused.
+     */
+    public static int status(Map<String, String> r, Set<String> printed,
+                             Set<String> onlineUsers) {
+        long uptime = durationSeconds(r.getOrDefault("uptime", ""));
+        long limitUp = durationSeconds(r.getOrDefault("limit-uptime", ""));
+        long bytes = parseLong(r.get("bytes-in")) + parseLong(r.get("bytes-out"));
+        long limitBytes = parseLong(r.get("limit-bytes-total"));
+        boolean disabled = "yes".equals(r.getOrDefault("disabled", "no"));
+        if (disabled || (limitUp > 0 && uptime >= limitUp)
+                || (limitBytes > 0 && bytes >= limitBytes)) return EXPIRED;
+        String name = r.getOrDefault("name", "");
+        if ((onlineUsers != null && onlineUsers.contains(name))
+                || "yes".equals(r.getOrDefault("_online", ""))) return ONLINE;
+        if (uptime > 0 || bytes > 0) return IN_USE;
+        if (printed != null && printed.contains(name)) return PRINTED;
+        return UNUSED;
+    }
+
+    public static String statusName(int status) {
+        switch (status) {
+            case UNUSED: return "မသုံးရသေး";
+            case PRINTED: return "ထုတ်ပြီး";
+            case IN_USE: return "သုံးနေဆဲ";
+            case ONLINE: return "အခု Online";
+            case EXPIRED: return "သက်တမ်းကုန်";
+            default: return "အားလုံး";
+        }
+    }
+
+    /** Batch label: local record first, then "MM price yyyy-MM-dd"
+     *  comment date, else unknown. Never invents a batch. */
+    public static String batchOf(Map<String, String> r) {
+        String b = r.getOrDefault("_batch", "").trim();
+        if (!b.isEmpty()) return b;
+        String comment = r.getOrDefault("comment", "");
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("(\\d{4}-\\d{2}-\\d{2})").matcher(comment);
+        if (m.find()) return m.group(1);
+        return "မသိပါ";
+    }
+
+    /** Distinct batch labels, newest-looking first, unknown last. */
+    public static List<String> batches(List<Map<String, String>> rows) {
+        java.util.TreeSet<String> set = new java.util.TreeSet<>(
+                Comparator.reverseOrder());
+        boolean unknown = false;
+        for (Map<String, String> r : rows) {
+            String b = batchOf(r);
+            if (b.equals("မသိပါ")) unknown = true; else set.add(b);
+        }
+        List<String> out = new ArrayList<>(set);
+        if (unknown) out.add("မသိပါ");
+        return out;
+    }
+
+    /** Counts indexed by status code (UNUSED..EXPIRED). */
+    public static int[] counts(List<Map<String, String>> rows,
+                               Set<String> printed, Set<String> onlineUsers) {
+        int[] c = new int[5];
+        for (Map<String, String> r : rows) c[status(r, printed, onlineUsers)]++;
+        return c;
+    }
+
+    /**
+     * Filter vouchers by status chip, plan profile, batch and search
+     * text (code / plan / comment). Fast enough for 500+ rows: single
+     * pass, no allocations per row beyond the result list.
+     */
+    public static List<Map<String, String>> filter(
+            List<Map<String, String>> rows, int statusFilter,
+            String planProfile, String batch, String search,
+            Set<String> printed, Set<String> onlineUsers) {
+        String q = search == null ? "" : search.trim().toLowerCase(Locale.US);
+        List<Map<String, String>> out = new ArrayList<>();
+        for (Map<String, String> r : rows) {
+            if (statusFilter != ALL
+                    && status(r, printed, onlineUsers) != statusFilter) continue;
+            if (planProfile != null && !planProfile.isEmpty()
+                    && !planProfile.equals(r.getOrDefault("profile", ""))) continue;
+            if (batch != null && !batch.isEmpty()
+                    && !batch.equals(batchOf(r))) continue;
+            if (!q.isEmpty()) {
+                String code = r.getOrDefault("name", "").toLowerCase(Locale.US);
+                String profile = r.getOrDefault("profile", "").toLowerCase(Locale.US);
+                String comment = r.getOrDefault("comment", "").toLowerCase(Locale.US);
+                if (!code.contains(q) && !profile.contains(q)
+                        && !comment.contains(q)) continue;
+            }
+            out.add(r);
+        }
+        return out;
+    }
+
+    /** Price from a "MM 3000 2026-12-13" comment, 0 if absent. */
+    public static int priceFromComment(String comment) {
+        if (comment == null) return 0;
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("^MM\\s+(\\d+)").matcher(comment.trim());
+        if (m.find()) {
+            try { return Integer.parseInt(m.group(1)); }
+            catch (Exception ignored) { }
+        }
+        return 0;
+    }
+
+    // ------------------------------------------------- create vouchers (v3.7)
+
+    // Login types
+    public static final int LOGIN_SINGLE = 0;   // username = password = code
+    public static final int LOGIN_SEPARATE = 1; // username + password apart
+    // Code types
+    public static final int CODE_NUMERIC = 0;
+    public static final int CODE_ALNUM = 1;
+    public static final int CODE_LETTERS = 2;
+    public static final int MAX_QUANTITY = 500;
+    public static final int[] CODE_LENGTHS = {4, 6, 8, 10};
+
+    /**
+     * Characters for a code type. Letters/alphanumeric exclude the
+     * confusing 0/O and 1/I/L so customers do not mistype codes;
+     * numeric keeps all digits (like the reference screenshots).
+     */
+    public static String codeAlphabet(int codeType) {
+        switch (codeType) {
+            case CODE_NUMERIC: return "0123456789";
+            case CODE_LETTERS: return "ABCDEFGHJKMNPQRSTUVWXYZ";
+            default: return "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+        }
+    }
+
+    public static String generateCode(java.util.Random random, int codeType,
+                                      int length) {
+        String alphabet = codeAlphabet(codeType);
+        int len = Math.max(1, length);
+        StringBuilder sb = new StringBuilder(len);
+        for (int i = 0; i < len; i++)
+            sb.append(alphabet.charAt(random.nextInt(alphabet.length())));
+        return sb.toString();
+    }
+
+    /** Total possible codes; capped so huge spaces stay finite. */
+    public static double codeSpace(int codeType, int length) {
+        return Math.pow(codeAlphabet(codeType).length(), Math.max(1, length));
+    }
+
+    /** Burmese error for a quantity, or null when 1..500. */
+    public static String validateQuantity(Integer qty) {
+        if (qty == null || qty <= 0)
+            return "အရေအတွက် ထည့်ပါ။ ဥပမာ — 10";
+        if (qty > MAX_QUANTITY)
+            return "တခါတည်း အများဆုံး ၅၀၀ ခုပဲ ထုတ်လို့ရပါတယ်။ "
+                    + "အရေအတွက် လျှော့ပါ။";
+        return null;
+    }
+
+    /**
+     * Warning when the quantity fills too much of the code space
+     * (duplicates become likely, e.g. 500 x 4-digit numeric), with a
+     * longer-code suggestion. Null when the space is comfortable.
+     */
+    public static String codeSpaceWarning(int qty, int codeType, int length) {
+        double space = codeSpace(codeType, length);
+        if (qty < space * 0.05) return null;
+        int suggest = length;
+        for (int len : CODE_LENGTHS) {
+            if (len > length && qty < codeSpace(codeType, len) * 0.05) {
+                suggest = len;
+                break;
+            }
+        }
+        return "အရေအတွက် " + qty + " ခုအတွက် Code " + length
+                + " လုံးက တိုလွန်းနိုင်ပါတယ် — ထပ်တဲ့ Code တွေ "
+                + "များလာနိုင်ပါတယ်။"
+                + (suggest > length
+                    ? " Code အရှည် " + suggest + " လုံး ပြောင်းတာ ပိုကောင်းပါတယ်။"
+                    : "");
+    }
+
+    /** Router comment carrying price + batch date/time for filtering. */
+    public static String batchComment(int price, String batch) {
+        return "MM " + Math.max(0, price) + " " + (batch == null ? "" : batch);
+    }
+
+    /** /ip/hotspot/user/add args with plan limits applied per voucher. */
+    public static String[] userAddArgs(String name, String password,
+                                       String profile, String limitUptime,
+                                       long limitBytesTotal, String comment) {
+        java.util.List<String> args = new ArrayList<>();
+        args.add("/ip/hotspot/user/add");
+        args.add("=name=" + name);
+        args.add("=password=" + password);
+        args.add("=profile=" + profile);
+        if (limitUptime != null && !limitUptime.isEmpty())
+            args.add("=limit-uptime=" + limitUptime);
+        if (limitBytesTotal > 0)
+            args.add("=limit-bytes-total=" + limitBytesTotal);
+        if (comment != null && !comment.isEmpty())
+            args.add("=comment=" + comment);
+        return args.toArray(new String[0]);
+    }
+
+    /** True when a RouterOS trap is just a duplicate user/code. */
+    public static boolean isDuplicateTrap(String msg) {
+        String m = msg == null ? "" : msg.toLowerCase(Locale.US);
+        return m.contains("already");
+    }
+
+    // ---------------------------------------------------------- customers
+
+    /** One customer device merged from active/host/lease/binding/queue. */
+    public static final class Client {
+        public String mac = "";
+        public String ip = "";
+        public String name = "";        // device host-name, else MAC
+        public String user = "";        // voucher code in use, "" if none
+        public String server = "";      // hotspot server / network name
+        public long bytes = 0;
+        public String uptime = "";      // active or host uptime
+        public String since = "";       // lease last-seen if known
+        public boolean present = false; // seen in active/host/bound lease
+        public boolean online = false;  // in /ip/hotspot/active
+        public boolean authorized = false;
+        public String bindingType = ""; // bypassed / blocked / regular / ""
+        public String bindingId = "";
+        public String activeId = "";
+        public String hostId = "";
+        public String queueId = "";
+        public String queueRate = "";   // simple queue max-limit
+
+        public boolean hasVoucher() { return user != null && !user.isEmpty(); }
+        public boolean isBypassed() { return "bypassed".equals(bindingType); }
+        public boolean isBlocked() { return "blocked".equals(bindingType); }
+        /** Badge kind: 0 voucher code, 1 no voucher, 2 bypass, 3 blocked. */
+        public int badgeKind() {
+            if (isBlocked()) return 3;
+            if (isBypassed()) return 2;
+            if (hasVoucher()) return 0;
+            return 1;
+        }
+    }
+
+    private static String keyOf(String mac, String ip) {
+        String m = mac == null ? "" : mac.trim().toUpperCase(Locale.US);
+        if (!m.isEmpty()) return "M:" + m;
+        String a = ip == null ? "" : ip.trim();
+        return a.isEmpty() ? "" : "I:" + a;
+    }
+
+    private static Client getOrCreate(Map<String, Client> map,
+                                      String mac, String ip) {
+        String key = keyOf(mac, ip);
+        if (key.isEmpty()) return null;
+        Client c = map.get(key);
+        if (c == null) {
+            // Same device may first appear by IP only, later by MAC.
+            if (key.startsWith("M:") && ip != null && !ip.trim().isEmpty()) {
+                c = map.remove("I:" + ip.trim());
+                if (c != null) map.put(key, c);
+            }
+        }
+        if (c == null) {
+            c = new Client();
+            map.put(key, c);
+        }
+        if (mac != null && !mac.trim().isEmpty())
+            c.mac = mac.trim().toUpperCase(Locale.US);
+        if (ip != null && !ip.trim().isEmpty()) c.ip = ip.trim();
+        return c;
+    }
+
+    /**
+     * Merge RouterOS rows into customer devices.
+     * active: /ip/hotspot/active, host: /ip/hotspot/host,
+     * lease: /ip/dhcp-server/lease, binding: /ip/hotspot/ip-binding,
+     * queue: /queue/simple. Any list may be null/empty.
+     * Binding/queue-only entries are included with present=false so
+     * quick-action lists can show them; the main list filters present.
+     */
+    public static List<Client> mergeCustomers(
+            List<Map<String, String>> active,
+            List<Map<String, String>> host,
+            List<Map<String, String>> lease,
+            List<Map<String, String>> binding,
+            List<Map<String, String>> queue) {
+        Map<String, Client> map = new LinkedHashMap<>();
+        if (lease != null) for (Map<String, String> r : lease) {
+            Client c = getOrCreate(map, r.get("mac-address"), r.get("address"));
+            if (c == null) continue;
+            String hostName = r.getOrDefault("host-name", "").trim();
+            if (!hostName.isEmpty()) c.name = hostName;
+            if ("bound".equals(r.getOrDefault("status", ""))) c.present = true;
+            String seen = r.getOrDefault("last-seen", "").trim();
+            if (!seen.isEmpty()) c.since = seen;
+        }
+        if (host != null) for (Map<String, String> r : host) {
+            Client c = getOrCreate(map, r.get("mac-address"), r.get("address"));
+            if (c == null) continue;
+            c.present = true;
+            c.hostId = r.getOrDefault(".id", "");
+            c.server = r.getOrDefault("server", c.server);
+            if (c.uptime.isEmpty()) c.uptime = r.getOrDefault("uptime", "");
+            long b = parseLong(r.get("bytes-in")) + parseLong(r.get("bytes-out"));
+            if (b > c.bytes) c.bytes = b;
+            if ("yes".equals(r.getOrDefault("authorized", ""))) c.authorized = true;
+            if ("yes".equals(r.getOrDefault("bypassed", ""))
+                    && c.bindingType.isEmpty()) c.bindingType = "bypassed";
+        }
+        if (active != null) for (Map<String, String> r : active) {
+            Client c = getOrCreate(map, r.get("mac-address"), r.get("address"));
+            if (c == null) continue;
+            c.present = true;
+            c.online = true;
+            c.authorized = true;
+            c.activeId = r.getOrDefault(".id", "");
+            c.user = r.getOrDefault("user", "").trim();
+            c.server = r.getOrDefault("server", c.server);
+            c.uptime = r.getOrDefault("uptime", c.uptime);
+            long b = parseLong(r.get("bytes-in")) + parseLong(r.get("bytes-out"));
+            if (b > c.bytes) c.bytes = b;
+        }
+        if (binding != null) for (Map<String, String> r : binding) {
+            if ("yes".equals(r.getOrDefault("disabled", "no"))) continue;
+            Client c = getOrCreate(map, r.get("mac-address"), r.get("address"));
+            if (c == null) continue;
+            c.bindingType = r.getOrDefault("type", "").trim();
+            c.bindingId = r.getOrDefault(".id", "");
+        }
+        if (queue != null) for (Map<String, String> r : queue) {
+            if ("yes".equals(r.getOrDefault("disabled", "no"))) continue;
+            String target = r.getOrDefault("target", "").trim();
+            String ip = target.split("/")[0].trim();
+            // Only attach queues that target a known device IP, or our
+            // own MobileMaster queues; never invent a customer for a
+            // random queue.
+            Client c = null;
+            for (Client known : map.values()) {
+                if (!ip.isEmpty() && ip.equals(known.ip)) { c = known; break; }
+            }
+            if (c == null && r.getOrDefault("name", "").startsWith("MM-"))
+                c = getOrCreate(map, "", ip);
+            if (c == null) continue;
+            c.queueId = r.getOrDefault(".id", "");
+            c.queueRate = r.getOrDefault("max-limit", "");
+        }
+        List<Client> out = new ArrayList<>(map.values());
+        for (Client c : out) {
+            if (c.name == null || c.name.isEmpty())
+                c.name = c.mac.isEmpty() ? c.ip : c.mac.toLowerCase(Locale.US);
+        }
+        // Online first, then voucher users, then name.
+        out.sort((a, b) -> {
+            if (a.online != b.online) return a.online ? -1 : 1;
+            if (a.present != b.present) return a.present ? -1 : 1;
+            return a.name.compareToIgnoreCase(b.name);
+        });
+        return out;
+    }
+
+    /** True if this client looks like Master Soe's own phone. */
+    public static boolean isOwnDevice(Client c, Set<String> ownIps) {
+        return c != null && ownIps != null && ownIps.contains(c.ip);
+    }
+
+    /** /ip/hotspot/ip-binding/add args for block or bypass. */
+    public static String[] bindingAddArgs(String mac, String type) {
+        return new String[]{"/ip/hotspot/ip-binding/add",
+                "=mac-address=" + mac.trim().toUpperCase(Locale.US),
+                "=type=" + type,
+                "=comment=MobileMaster"};
+    }
+
+    /** /queue/simple/add args: per-device speed limit by IP.
+     *  max-limit is upload/download, e.g. 2M/10M. */
+    public static String[] speedQueueAddArgs(String ip, double downMbps,
+                                             double upMbps) {
+        String rate = PlanLogic.rateLimit(downMbps, upMbps);
+        return new String[]{"/queue/simple/add",
+                "=name=MM-" + ip.trim(),
+                "=target=" + ip.trim() + "/32",
+                "=max-limit=" + rate,
+                "=comment=MobileMaster speed limit"};
+    }
+
+    public static String[] speedQueueSetArgs(String id, double downMbps,
+                                             double upMbps) {
+        return new String[]{"/queue/simple/set",
+                "=.id=" + id,
+                "=max-limit=" + PlanLogic.rateLimit(downMbps, upMbps)};
+    }
+
+    /** Human data size for customer/voucher cards. */
+    public static String fmtBytes(long b) {
+        if (b <= 0) return "0 B";
+        double gb = b / 1073741824.0;
+        if (gb >= 1) return String.format(Locale.US, "%.2f GB", gb);
+        double mb = b / 1048576.0;
+        if (mb >= 1) return String.format(Locale.US, "%.1f MB", mb);
+        double kb = b / 1024.0;
+        if (kb >= 1) return String.format(Locale.US, "%.0f KB", kb);
+        return b + " B";
+    }
+}
