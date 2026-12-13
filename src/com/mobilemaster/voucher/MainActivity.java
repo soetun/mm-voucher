@@ -105,10 +105,10 @@ public class MainActivity extends Activity {
     private static final int TEAL_DARK = Color.rgb(8, 84, 60);
     private static final int AMBER = Color.rgb(217, 130, 13);
     // Palette is mutable for dark mode (v3.4, like the screenshots).
-    private static int BG = Color.rgb(243, 246, 251);
-    private static int NAVY = Color.rgb(15, 35, 64);
-    private static int SKY = Color.rgb(232, 240, 254);
-    private static int BLUE = Color.rgb(21, 101, 216);
+    private static int BG = Color.rgb(246, 247, 251);
+    private static int NAVY = Color.rgb(24, 27, 58);
+    private static int SKY = Color.rgb(238, 237, 254);
+    private static int BLUE = Color.rgb(79, 70, 229);
     private static int SLATE = Color.rgb(69, 90, 100);
     private static int RED = Color.rgb(183, 28, 28);
     private static int LINE = Color.rgb(226, 232, 240);
@@ -121,24 +121,24 @@ public class MainActivity extends Activity {
     private void applyPalette() {
         darkMode = prefs().getBoolean("dark_mode", false);
         if (darkMode) {
-            BG = Color.rgb(10, 14, 24);
-            CARD = Color.rgb(22, 29, 45);
+            BG = Color.rgb(13, 14, 24);
+            CARD = Color.rgb(25, 27, 44);
             TEXT = Color.rgb(238, 242, 248);
             NAVY = Color.rgb(238, 242, 248);
             MUTED = Color.rgb(154, 166, 186);
             LINE = Color.rgb(43, 54, 78);
             FIELD_BG = Color.rgb(28, 37, 57);
             SKY = Color.rgb(30, 58, 110);
-            BLUE = Color.rgb(96, 150, 255);
+            BLUE = Color.rgb(129, 122, 255);
             SLATE = Color.rgb(148, 163, 184);
             RED = Color.rgb(248, 113, 113);
         } else {
             // Palette fields are static: reset them, otherwise switching
             // dark -> light kept the dark colours after recreate().
-            BG = Color.rgb(243, 246, 251);
-            NAVY = Color.rgb(15, 35, 64);
-            SKY = Color.rgb(232, 240, 254);
-            BLUE = Color.rgb(21, 101, 216);
+            BG = Color.rgb(246, 247, 251);
+            NAVY = Color.rgb(24, 27, 58);
+            SKY = Color.rgb(238, 237, 254);
+            BLUE = Color.rgb(79, 70, 229);
             SLATE = Color.rgb(69, 90, 100);
             RED = Color.rgb(183, 28, 28);
             LINE = Color.rgb(226, 232, 240);
@@ -1179,6 +1179,14 @@ public class MainActivity extends Activity {
         g2.addView(setupBtn);
         g2.addView(spacer(8));
         g2.addView(note("Hotspot ရှိပြီးသားဆိုရင် အသစ် ထပ်မဆောက်ပါ။"));
+        g2.addView(spacer(8));
+        Button backupBtn = outlineButton("Router Backup သိမ်းမယ်", BLUE);
+        backupBtn.setOnClickListener(v -> withClient("Backup သိမ်းနေပါတယ်", client -> {
+            StringBuilder sb = new StringBuilder();
+            appendLog(sb, "✓ Router ထဲမှာ သိမ်းပြီးပါပြီ: " + backupRouter(client));
+            toast("Backup သိမ်းပြီးပါပြီ");
+        }));
+        g2.addView(backupBtn);
         pages[4].addView(spacer(10));
 
         LinearLayout detached3 = new LinearLayout(this);
@@ -1504,7 +1512,7 @@ public class MainActivity extends Activity {
         sp.setPadding(dp(10), 0, dp(10), 0);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(FIELD_BG);
-        bg.setCornerRadius(dp(10));
+        bg.setCornerRadius(dp(14));
         bg.setStroke(dp(1), LINE);
         sp.setBackground(bg);
         sp.setLayoutParams(new LinearLayout.LayoutParams(
@@ -1563,13 +1571,13 @@ public class MainActivity extends Activity {
     private LinearLayout card(LinearLayout parent) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(dp(12), dp(10), dp(12), dp(10));
+        c.setPadding(dp(16), dp(14), dp(16), dp(14));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(CARD);
-        bg.setCornerRadius(dp(16));
+        bg.setCornerRadius(dp(20));
         bg.setStroke(dp(1), LINE);
         c.setBackground(bg);
-        c.setElevation(dp(3));
+        c.setElevation(dp(2));
         parent.addView(c);
         return c;
     }
@@ -1581,11 +1589,11 @@ public class MainActivity extends Activity {
         e.setHintTextColor(MUTED);
         e.setInputType(inputType);
         e.setTextSize(14);
-        e.setMinHeight(dp(46));
-        e.setPadding(dp(10), dp(6), dp(10), dp(6));
+        e.setMinHeight(dp(52));
+        e.setPadding(dp(14), dp(8), dp(14), dp(8));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(FIELD_BG);
-        bg.setCornerRadius(dp(10));
+        bg.setCornerRadius(dp(14));
         bg.setStroke(dp(1), LINE);
         e.setBackground(bg);
         e.setLayoutParams(new LinearLayout.LayoutParams(
@@ -1601,12 +1609,15 @@ public class MainActivity extends Activity {
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setAllCaps(false);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(color);
-        bg.setCornerRadius(dp(12));
-        b.setBackground(bg);
-        b.setElevation(dp(1));
+        bg.setOrientation(GradientDrawable.Orientation.LEFT_RIGHT);
+        bg.setColors(new int[]{color, Color.rgb(Color.red(color) * 4 / 5,
+                Color.green(color) * 4 / 5, Color.blue(color) * 4 / 5)});
+        bg.setCornerRadius(dp(16));
+        b.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x40FFFFFF), bg, null));
+        b.setElevation(dp(2));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
         b.setLayoutParams(lp);
         buttons.add(b);
         return b;
@@ -2109,6 +2120,14 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, s.split("\n")[0], Toast.LENGTH_LONG).show();
             }
         });
+    }
+
+    /** Saves a timestamped .backup file in the router's Files list. */
+    private String backupRouter(MikroTikClient client) throws Exception {
+        String name = "mmv-" + new java.text.SimpleDateFormat(
+                "yyyyMMdd-HHmmss", Locale.US).format(new java.util.Date());
+        client.command("/system/backup/save", "=name=" + name);
+        return name + ".backup";
     }
 
     private void appendLog(StringBuilder sb, String s) {
@@ -3268,6 +3287,9 @@ public class MainActivity extends Activity {
                     }
                 }
             } catch (Exception ignored) { }
+
+            // Stop here if no backup can be made: nothing has changed yet
+            appendLog(sb, "✓ Backup: " + backupRouter(client));
 
             // Time zone (warning only — do not block setup)
             try {
