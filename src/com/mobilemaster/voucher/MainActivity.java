@@ -314,7 +314,7 @@ public class MainActivity extends Activity {
     private Spinner planTypeSpinner, expirySpinner;
     private CheckBox macBindCheck;
     private TextView countPlan, countVoucher, countActive;
-    private TextView salesToday, salesMonth;
+    private TextView salesToday, salesMonth, salesNote;
     private TextView savedRouterName, savedRouterStatus, savedRouterMeta;
     private int activeCount = -1;
     private LinearLayout planList, voucherList, planFormCard, planHead;
@@ -526,11 +526,11 @@ public class MainActivity extends Activity {
         routerCard.addView(spacer(2));
         LinearLayout trafficRow = row();
         LinearLayout downCol = column();
-        downCol.addView(text("↓ Downlink", 12, NAVY, true));
+        downCol.addView(text("↓ Router ဝင် data", 12, NAVY, true));
         infoDown = text("--", 12, MUTED, true);
         downCol.addView(infoDown);
         LinearLayout upCol = column();
-        upCol.addView(text("↑ Uplink", 12, NAVY, true));
+        upCol.addView(text("↑ Router ထွက် data", 12, NAVY, true));
         infoUp = text("--", 12, MUTED, true);
         upCol.addView(infoUp);
         trafficRow.addView(downCol);
@@ -556,6 +556,15 @@ public class MainActivity extends Activity {
         salesRow.addView(gap());
         salesMonth = countCard(salesRow, "ဒီလ", BLUE);
         pages[0].addView(salesRow);
+        salesNote = text("", 11, MUTED, false);
+        salesNote.setPadding(dp(4), dp(4), dp(4), dp(4));
+        pages[0].addView(salesNote);
+        Button repriceBtn = outlineButton("ဈေးအသစ်နဲ့ ပြန်တွက်မယ်", AMBER);
+        repriceBtn.setOnClickListener(v -> dlg()
+                .setMessage("လက်ရှိရှိနေသေးတဲ့ ဘောက်ချာတွေကို ပလန်ဈေးအသစ်နဲ့ ပြန်တွက်မလား?")
+                .setPositiveButton("ပြန်တွက်မယ်", (d, w) -> repriceSales())
+                .setNegativeButton("မလုပ်တော့", null).show());
+        pages[0].addView(repriceBtn);
         Button csvBtn = outlineButton("ရောင်းစာရင်း CSV ပို့မယ်", BLUE);
         csvBtn.setOnClickListener(v -> shareSalesCsv());
         pages[0].addView(csvBtn);
@@ -5028,16 +5037,43 @@ public class MainActivity extends Activity {
             }
         }
         edit.commit();
-        long todaySum = 0, monthSum = 0;
+        long todaySum = 0, monthSum = 0, voucherBytes = 0;
+        int todayCount = 0, monthCount = 0;
+        synchronized (allVouchers) {
+            for (Map<String, String> r : allVouchers) {
+                voucherBytes += VoucherLogic.parseLong(r.getOrDefault("bytes-in", "0"))
+                        + VoucherLogic.parseLong(r.getOrDefault("bytes-out", "0"));
+            }
+        }
         for (Object v : ledger.getAll().values()) {
             String[] p = v.toString().split(";");
             long at = VoucherLogic.parseLong(p[0]);
             long price = VoucherLogic.parseLong(p[1]);
-            if (at >= month) monthSum += price;
-            if (at >= day) todaySum += price;
+            if (at >= month) { monthSum += price; monthCount++; }
+            if (at >= day) { todaySum += price; todayCount++; }
         }
+        salesNote.setText("ဒီနေ့ " + todayCount + " စောင်  •  ဒီလ " + monthCount
+                + " စောင်\nဒီဖုန်းက ထုတ်တဲ့ ဘောက်ချာပဲ ပါပါတယ်\n"
+                + "လက်ရှိ ဘောက်ချာများ သုံးထားသော data: " + gbText(voucherBytes));
         salesToday.setText(String.format(Locale.US, "%,d", todaySum));
         salesMonth.setText(String.format(Locale.US, "%,d", monthSum));
+    }
+
+    private void repriceSales() {
+        SharedPreferences ledger = getSharedPreferences("sales", MODE_PRIVATE);
+        SharedPreferences.Editor edit = ledger.edit();
+        synchronized (allVouchers) {
+            for (Map<String, String> r : allVouchers) {
+                String code = r.getOrDefault("name", "");
+                Pkg pkg = planForProfile(r.getOrDefault("profile", ""));
+                if (pkg == null || !ledger.contains(code)) continue;
+                String at = ledger.getString(code, "0;0").split(";")[0];
+                edit.putString(code, at + ";" + pkg.price);
+            }
+        }
+        edit.commit();
+        updateSales();
+        toast("ပြန်တွက်ပြီးပါပြီ");
     }
 
     private void shareSalesCsv() {
