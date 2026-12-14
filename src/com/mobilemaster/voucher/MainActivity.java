@@ -121,8 +121,8 @@ public class MainActivity extends Activity {
     private void applyPalette() {
         darkMode = prefs().getBoolean("dark_mode", false);
         if (darkMode) {
-            BG = Color.rgb(13, 14, 24);
-            CARD = Color.rgb(25, 27, 44);
+            BG = Color.rgb(14, 17, 27);
+            CARD = Color.rgb(25, 30, 42);
             TEXT = Color.rgb(238, 242, 248);
             NAVY = Color.rgb(238, 242, 248);
             MUTED = Color.rgb(154, 166, 186);
@@ -450,13 +450,11 @@ public class MainActivity extends Activity {
         LinearLayout savedCard = new LinearLayout(this);
         savedCard.setOrientation(LinearLayout.VERTICAL);
         savedCard.setPadding(dp(10), dp(8), dp(10), dp(8));
-        GradientDrawable savedBg = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                new int[]{Color.rgb(13, 47, 110), Color.rgb(21, 101, 192),
-                        Color.rgb(11, 110, 79)});
+        GradientDrawable savedBg = new GradientDrawable();
+        savedBg.setColor(Color.rgb(28, 34, 52));
         savedBg.setCornerRadius(dp(16));
         savedCard.setBackground(savedBg);
-        savedCard.setElevation(dp(4));
+        
         LinearLayout savedTop = row();
         TextView savedIcon = text("◉", 16, Color.WHITE, true);
         savedIcon.setGravity(Gravity.CENTER);
@@ -548,6 +546,10 @@ public class MainActivity extends Activity {
         countRow.addView(gap());
         countActive = countCard(countRow, "Active", TEAL);
         pages[0].addView(countRow);
+        pages[0].addView(spacer(10));
+        Button homeCreate = bigButton("+ ဘောက်ချာ ထုတ်မယ်", BLUE);
+        homeCreate.setOnClickListener(v -> openCreateVouchers());
+        pages[0].addView(homeCreate);
         pages[0].addView(groupHeader("ထုတ်ထားသော ဘောက်ချာ တန်ဖိုး (ကျပ်)"));
         LinearLayout salesRow = row();
         salesToday = countCard(salesRow, "ဒီနေ့", TEAL);
@@ -1209,13 +1211,9 @@ public class MainActivity extends Activity {
         nav.setPadding(dp(6), dp(4), dp(6), dp(6));
         GradientDrawable navBg = new GradientDrawable();
         navBg.setColor(CARD);
-        navBg.setCornerRadius(dp(24));
-        navBg.setStroke(dp(1), LINE);
         nav.setBackground(navBg);
-        nav.setElevation(dp(6));
         LinearLayout.LayoutParams navLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        navLp.setMargins(dp(10), 0, dp(10), dp(8));
         nav.setLayoutParams(navLp);
 
         String[] navIcons = {"◎", "▤", "▦", "👥", "⚙"};
@@ -1226,14 +1224,14 @@ public class MainActivity extends Activity {
             final int idx = i;
             Button b = new Button(this);
             b.setText(navIcons[i] + "\n" + navLabels[i]);
-            b.setTextSize(12);
+            b.setTextSize(11);
             b.setAllCaps(false);
             b.setTypeface(Typeface.DEFAULT_BOLD);
             b.setPadding(0, dp(4), 0, dp(4));
             b.setMinWidth(0);
             b.setMinimumWidth(0);
             b.setLayoutParams(new LinearLayout.LayoutParams(
-                    0, dp(46), 1f));
+                    0, dp(52), 1f));
             b.setOnClickListener(v -> showPage(idx));
             navButtons[i] = b;
             nav.addView(b);
@@ -1558,9 +1556,8 @@ public class MainActivity extends Activity {
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setAllCaps(false);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(CARD);
-        bg.setCornerRadius(dp(12));
-        bg.setStroke(dp(1), color);
+        bg.setColor((color & 0x00FFFFFF) | 0x26000000);
+        bg.setCornerRadius(dp(14));
         b.setBackground(bg);
         b.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(46)));
@@ -1581,10 +1578,8 @@ public class MainActivity extends Activity {
         c.setPadding(dp(16), dp(14), dp(16), dp(14));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(CARD);
-        bg.setCornerRadius(dp(20));
-        bg.setStroke(dp(1), LINE);
+        bg.setCornerRadius(dp(16));
         c.setBackground(bg);
-        c.setElevation(dp(2));
         parent.addView(c);
         return c;
     }
@@ -1616,13 +1611,10 @@ public class MainActivity extends Activity {
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setAllCaps(false);
         GradientDrawable bg = new GradientDrawable();
-        bg.setOrientation(GradientDrawable.Orientation.LEFT_RIGHT);
-        bg.setColors(new int[]{color, Color.rgb(Color.red(color) * 4 / 5,
-                Color.green(color) * 4 / 5, Color.blue(color) * 4 / 5)});
+        bg.setColor(color);
         bg.setCornerRadius(dp(16));
         b.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x40FFFFFF), bg, null));
-        b.setElevation(dp(2));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
         b.setLayoutParams(lp);
@@ -4319,6 +4311,16 @@ public class MainActivity extends Activity {
         TextView dateView = text(dateLine, 12, MUTED, false);
         dateView.setPadding(0, dp(2), 0, 0);
         col.addView(dateView);
+        long used = VoucherLogic.parseLong(r.getOrDefault("bytes-in", "0"))
+                + VoucherLogic.parseLong(r.getOrDefault("bytes-out", "0"));
+        long limit = VoucherLogic.parseLong(
+                r.getOrDefault("limit-bytes-total", "0"));
+        if (used > 0 || limit > 0) {
+            String usage = "📊 သုံးပြီး " + gbText(used);
+            if (limit > 0) usage += " / " + gbText(limit) + "  •  ကျန် "
+                    + gbText(Math.max(0, limit - used));
+            col.addView(text(usage, 12, TEAL, true));
+        }
         cardLayout.addView(col);
         LinearLayout right = new LinearLayout(this);
         right.setOrientation(LinearLayout.VERTICAL);
@@ -5131,6 +5133,12 @@ public class MainActivity extends Activity {
                 .setNegativeButton("မလုပ်တော့", null).show();
     }
 
+    private static String gbText(long bytes) {
+        return bytes >= (1L << 30)
+                ? String.format(Locale.US, "%.2f GB", bytes / (double) (1L << 30))
+                : String.format(Locale.US, "%.1f MB", bytes / (double) (1L << 20));
+    }
+
     private void updateCounts() {
         updateSales();
         if (countPlan != null) countPlan.setText(String.valueOf(packages.size()));
@@ -5285,7 +5293,8 @@ public class MainActivity extends Activity {
         dlg().setTitle("Hotspot Share Protection")
                 .setMessage("Code တခုကို ဖုန်းများများ မျှသုံးတာ ကာကွယ်ရန် "
                         + "ပလန်တိုင်းမှာ အသုံးပြုသူ ၁ ယောက် + MAC Bind "
-                        + "သတ်မှတ်ပေးပါမယ်။")
+                        + "သတ်မှတ်ပေးပါမယ်။ ဖုန်းက hotspot ပြန်လွှင့်တာကိုပါ "
+                        + "TTL rule နဲ့ ပိတ်ပါမယ်။")
                 .setPositiveButton("ကာကွယ်မှု ဖွင့်မယ်", (d, w) ->
                         withClient("Share Protection ဖွင့်နေပါတယ်", client -> {
                             for (Pkg pkg : packages) {
@@ -5294,9 +5303,42 @@ public class MainActivity extends Activity {
                                 ensureProfile(client, pkg);
                             }
                             ui.post(() -> { savePackages(); renderPlans(); });
+                            blockTether(client, true);
                             log("✅ Hotspot Share Protection ဖွင့်ပြီးပါပြီ");
                         }))
+                .setNeutralButton("Tether ပိတ်တာ ဖြုတ်မယ်", (d, w) ->
+                        withClient("TTL rule ဖြုတ်နေပါတယ်",
+                                client -> blockTether(client, false)))
                 .setNegativeButton("မလုပ်တော့ပါ", null).show();
+    }
+
+    /** TTL=1 toward hotspot clients, so a phone cannot forward packets on. */
+    private void blockTether(MikroTikClient client, boolean on) throws Exception {
+        String comment = "MMV-NoTether";
+        for (Map<String, String> r : client.command(
+                "/ip/firewall/mangle/print", "?comment=" + comment).rows) {
+            client.command("/ip/firewall/mangle/remove", "=.id=" + r.get(".id"));
+        }
+        if (!on) {
+            toast("Tether ပိတ်တာ ဖြုတ်ပြီးပါပြီ");
+            return;
+        }
+        int added = 0;
+        for (Map<String, String> h : client.command("/ip/hotspot/print").rows) {
+            client.command("/ip/firewall/mangle/add", "=chain=postrouting",
+                    "=out-interface=" + h.get("interface"),
+                    "=action=change-ttl", "=new-ttl=set:1",
+                    "=passthrough=no", "=comment=" + comment);
+            added++;
+        }
+        boolean fast = false;
+        for (Map<String, String> r : client.command("/ip/firewall/filter/print",
+                "?action=fasttrack-connection").rows) {
+            if (!"true".equals(r.get("disabled"))) fast = true;
+        }
+        toast(added == 0 ? "⚠ Hotspot မတွေ့ပါ"
+                : fast ? "⚠ FastTrack ဖွင့်ထားလို့ Tether ပိတ်တာ မထိရောက်နိုင်ပါ"
+                : "✓ Tether ပိတ်ပြီးပါပြီ");
     }
 
     // ----------------------------------------------------- settings menu
