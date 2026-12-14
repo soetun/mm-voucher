@@ -314,6 +314,7 @@ public class MainActivity extends Activity {
     private Spinner planTypeSpinner, expirySpinner;
     private CheckBox macBindCheck;
     private TextView countPlan, countVoucher, countActive;
+    private TextView salesToday, salesMonth;
     private TextView savedRouterName, savedRouterStatus, savedRouterMeta;
     private int activeCount = -1;
     private LinearLayout planList, voucherList, planFormCard, planHead;
@@ -547,6 +548,15 @@ public class MainActivity extends Activity {
         countRow.addView(gap());
         countActive = countCard(countRow, "Active", TEAL);
         pages[0].addView(countRow);
+        pages[0].addView(groupHeader("ထုတ်ထားသော ဘောက်ချာ တန်ဖိုး (ကျပ်)"));
+        LinearLayout salesRow = row();
+        salesToday = countCard(salesRow, "ဒီနေ့", TEAL);
+        salesRow.addView(gap());
+        salesMonth = countCard(salesRow, "ဒီလ", BLUE);
+        pages[0].addView(salesRow);
+        Button csvBtn = outlineButton("ရောင်းစာရင်း CSV ပို့မယ်", BLUE);
+        csvBtn.setOnClickListener(v -> shareSalesCsv());
+        pages[0].addView(csvBtn);
         ((View) countActive.getParent()).setClickable(true);
         ((View) countActive.getParent()).setOnClickListener(v -> showPage(3));
 
@@ -1095,6 +1105,7 @@ public class MainActivity extends Activity {
 
         pages[4].addView(groupHeader("Printer"));
         LinearLayout printerCard = card(pages[4]);
+        menuRow(printerCard, "🔒", BLUE, "App PIN သတ်မှတ်ရန်", v -> setPinDialog());
         menuRow(printerCard, "🖨", BLUE, "Printer ချိတ်ဆက်ရန်", v -> printerDialog());
         menuRow(printerCard, "🎨", TEAL, "ဘောက်ချာ ဒီဇိုင်း", v -> designDialog());
         menuRow(printerCard, "▦", AMBER, "ထုတ်မည့် ဆက်တင်များ", v -> printSettingsDialog());
@@ -3119,6 +3130,7 @@ public class MainActivity extends Activity {
     /** Fill the Router page with live info from the router. */
     private void fetchRouterInfo() {
         withClient("Router အချက်အလက် ကြည့်နေပါတယ်", client -> {
+            warnProblems(client);
             String name = "-", model = "-", serial = "-", version = "-";
             String time = "-", timezone = "-", wan = "-", hotspotIp = "-";
             int cpu = -1, ramPct = -1;
@@ -3877,7 +3889,7 @@ public class MainActivity extends Activity {
                     Color.blue(color)));
             iconBg.setShape(GradientDrawable.OVAL);
             icon.setBackground(iconBg);
-            icon.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
+            icon.setLayoutParams(new LinearLayout.LayoutParams(dp(34), dp(34)));
             cardLayout.addView(icon);
 
             LinearLayout col = new LinearLayout(this);
@@ -3888,7 +3900,7 @@ public class MainActivity extends Activity {
             LinearLayout nameRow = new LinearLayout(this);
             nameRow.setOrientation(LinearLayout.HORIZONTAL);
             nameRow.setGravity(Gravity.CENTER_VERTICAL);
-            TextView planNameView = text(p.name, 15, NAVY, true);
+            TextView planNameView = text(p.name, 12, NAVY, true);
             planNameView.setSingleLine(true);
             planNameView.setEllipsize(android.text.TextUtils.TruncateAt.END);
             col.addView(planNameView);
@@ -3896,6 +3908,8 @@ public class MainActivity extends Activity {
                     : "ဈေးမထည့်ရသေး", color));
             if (p.macBind) nameRow.addView(chip("MAC", color));
             nameRow.setPadding(0, dp(4), 0, 0);
+            for (int k = 0; k < nameRow.getChildCount(); k++)
+                ((TextView) nameRow.getChildAt(k)).setTextSize(10);
             col.addView(nameRow);
             StringBuilder sub = new StringBuilder();
             int[] lim = PlanLogic.parseLimit(p.limit);
@@ -3904,20 +3918,20 @@ public class MainActivity extends Activity {
                     : "Data အကန့်အသတ်မရှိ");
             sub.append("   •   ").append(lim != null
                     ? myNum(lim[0]) + (lim[1] == 1 ? "d" : "h") : p.limit);
-            TextView subView = text(sub.toString(), 14, MUTED, false);
-            subView.setPadding(0, dp(6), 0, 0);
+            TextView subView = text(sub.toString(), 11, MUTED, false);
+            subView.setPadding(0, dp(2), 0, 0);
             col.addView(subView);
             cardLayout.addView(col);
 
             Button edit = outlineButton("✏", color);
             edit.setTextSize(15);
-            edit.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
+            edit.setLayoutParams(new LinearLayout.LayoutParams(dp(36), dp(36)));
             edit.setOnClickListener(v -> editPlan(idx));
             cardLayout.addView(edit);
             Button del = outlineButton("🗑", RED);
             del.setTextSize(14);
             LinearLayout.LayoutParams delLp =
-                    new LinearLayout.LayoutParams(dp(44), dp(44));
+                    new LinearLayout.LayoutParams(dp(36), dp(36));
             delLp.setMargins(dp(6), 0, 0, 0);
             del.setLayoutParams(delLp);
             del.setOnClickListener(v -> confirmPlanDelete(idx));
@@ -4701,6 +4715,10 @@ public class MainActivity extends Activity {
         cardLayout.addView(col);
         cardLayout.setClickable(true);
         cardLayout.setOnClickListener(v -> customerActions(c));
+        cardLayout.setOnLongClickListener(v -> { renameDialog(c.mac); return true; });
+        String saved = getSharedPreferences("names", MODE_PRIVATE)
+                .getString(c.mac, "");
+        if (!saved.isEmpty()) nameView.setText(saved);
         return cardLayout;
     }
 
@@ -4982,7 +5000,139 @@ public class MainActivity extends Activity {
         return num;
     }
 
+    /** Value of vouchers this phone created today / this month. */
+    private void updateSales() {
+        if (salesToday == null) return;
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.set(java.util.Calendar.HOUR_OF_DAY, 0);
+        c.set(java.util.Calendar.MINUTE, 0);
+        c.set(java.util.Calendar.SECOND, 0);
+        c.set(java.util.Calendar.MILLISECOND, 0);
+        long day = c.getTimeInMillis();
+        c.set(java.util.Calendar.DAY_OF_MONTH, 1);
+        long month = c.getTimeInMillis();
+        SharedPreferences ledger = getSharedPreferences("sales", MODE_PRIVATE);
+        SharedPreferences.Editor edit = ledger.edit();
+        synchronized (allVouchers) {
+            for (Map<String, String> r : allVouchers) {
+                long at = VoucherLogic.parseLong(r.getOrDefault("_created", ""));
+                String code = r.getOrDefault("name", "");
+                if (at <= 0 || code.isEmpty() || ledger.contains(code)) continue;
+                Pkg pkg = planForProfile(r.getOrDefault("profile", ""));
+                long price = pkg != null ? pkg.price
+                        : VoucherLogic.priceFromComment(
+                                r.getOrDefault("comment", ""));
+                edit.putString(code, at + ";" + price);
+            }
+        }
+        edit.commit();
+        long todaySum = 0, monthSum = 0;
+        for (Object v : ledger.getAll().values()) {
+            String[] p = v.toString().split(";");
+            long at = VoucherLogic.parseLong(p[0]);
+            long price = VoucherLogic.parseLong(p[1]);
+            if (at >= month) monthSum += price;
+            if (at >= day) todaySum += price;
+        }
+        salesToday.setText(String.format(Locale.US, "%,d", todaySum));
+        salesMonth.setText(String.format(Locale.US, "%,d", monthSum));
+    }
+
+    private void shareSalesCsv() {
+        StringBuilder sb = new StringBuilder("code,created,price\n");
+        SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US);
+        for (Map.Entry<String, ?> e : getSharedPreferences("sales", MODE_PRIVATE)
+                .getAll().entrySet()) {
+            String[] p = e.getValue().toString().split(";");
+            sb.append(e.getKey()).append(',')
+                    .append(f.format(new Date(VoucherLogic.parseLong(p[0]))))
+                    .append(',').append(p[1]).append('\n');
+        }
+        Intent i = new Intent(Intent.ACTION_SEND);
+        i.setType("text/csv");
+        i.putExtra(Intent.EXTRA_TEXT, sb.toString());
+        startActivity(Intent.createChooser(i, "CSV ပို့မယ်"));
+    }
+
+    private void renameDialog(String mac) {
+        if (mac.isEmpty()) return;
+        SharedPreferences names = getSharedPreferences("names", MODE_PRIVATE);
+        EditText e = field(names.getString(mac, ""), 1);
+        dlg().setTitle("ဖောက်သည် နာမည်").setView(e)
+                .setPositiveButton("သိမ်းမယ်", (d, w) -> {
+                    names.edit().putString(mac, e.getText().toString().trim()).apply();
+                    fetchCustomers();
+                })
+                .setNegativeButton("မလုပ်တော့", null).show();
+    }
+
+    private void warnProblems(MikroTikClient client) {
+        try {
+            for (Map<String, String> r : client.command("/system/resource/print").rows)
+                if (VoucherLogic.parseLong(r.getOrDefault("cpu-load", "0")) >= 85)
+                    toast("⚠ Router CPU များနေပါတယ်");
+            boolean online = false;
+            for (Map<String, String> r : client.command(
+                    "/ping", "=address=8.8.8.8", "=count=2").rows)
+                if (VoucherLogic.parseLong(r.getOrDefault("received", "0")) > 0)
+                    online = true;
+            if (!online) toast("⚠ Router မှာ Internet မရပါ");
+        } catch (Exception ignored) { }
+    }
+
+    private long leftAt;
+    private boolean pinShowing;
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (!pinShowing) leftAt = System.currentTimeMillis();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        String pin = prefs().getString("pin_enc", "");
+        if (pin.isEmpty() || pinShowing
+                || System.currentTimeMillis() - leftAt < 60000) return;
+        pinShowing = true;
+        View content = findViewById(android.R.id.content);
+        content.setVisibility(View.INVISIBLE);
+        EditText e = field("", InputType.TYPE_CLASS_NUMBER
+                | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        AlertDialog d = dlg().setTitle("PIN ထည့်ပါ").setView(e)
+                .setCancelable(false).setPositiveButton("ဖွင့်မယ်", null).show();
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            try {
+                if (SecretStore.decrypt(pin).equals(e.getText().toString())) {
+                    pinShowing = false;
+                    content.setVisibility(View.VISIBLE);
+                    d.dismiss();
+                } else e.setError("PIN မှားနေပါတယ်");
+            } catch (Exception ex) {
+                e.setError("PIN စစ်မရပါ");
+            }
+        });
+    }
+
+    private void setPinDialog() {
+        EditText e = field("", InputType.TYPE_CLASS_NUMBER);
+        dlg().setTitle("PIN အသစ် (ဗလာထားရင် ပိတ်ပါမယ်)").setView(e)
+                .setPositiveButton("သိမ်းမယ်", (d, w) -> {
+                    try {
+                        String p = e.getText().toString();
+                        prefs().edit().putString("pin_enc",
+                                p.isEmpty() ? "" : SecretStore.encrypt(p)).apply();
+                        toast("သိမ်းပြီးပါပြီ");
+                    } catch (Exception ex) {
+                        toast("PIN သိမ်းမရပါ");
+                    }
+                })
+                .setNegativeButton("မလုပ်တော့", null).show();
+    }
+
     private void updateCounts() {
+        updateSales();
         if (countPlan != null) countPlan.setText(String.valueOf(packages.size()));
         if (countVoucher != null) {
             synchronized (allVouchers) {
