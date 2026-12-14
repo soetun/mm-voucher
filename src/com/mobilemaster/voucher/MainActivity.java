@@ -128,7 +128,7 @@ public class MainActivity extends Activity {
             MUTED = Color.rgb(154, 166, 186);
             LINE = Color.rgb(43, 54, 78);
             FIELD_BG = Color.rgb(28, 37, 57);
-            SKY = Color.rgb(30, 58, 110);
+            SKY = Color.rgb(46, 43, 92);
             BLUE = Color.rgb(129, 122, 255);
             SLATE = Color.rgb(148, 163, 184);
             RED = Color.rgb(248, 113, 113);
@@ -411,7 +411,7 @@ public class MainActivity extends Activity {
         appTitle.setLayoutParams(new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         top.addView(appTitle);
-        TextView ver = text("Version 4.0", 12, MUTED, false);
+        TextView ver = text("Version " + appVersion(), 12, MUTED, false);
         top.addView(ver);
         Button topRefresh = outlineButton("⟳", BLUE);
         topRefresh.setTextSize(17);
@@ -3818,6 +3818,21 @@ public class MainActivity extends Activity {
             Color.rgb(239, 68, 68), Color.rgb(6, 182, 212),
             Color.rgb(236, 72, 153), Color.rgb(34, 197, 94)};
 
+    private String appVersion() {
+        try {
+            return getPackageManager()
+                    .getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** "5000000/5000000" -> "5M/5M" for display only. */
+    private static String shortRate(String rate) {
+        return rate.replaceAll("000000(?!\\d)", "M")
+                .replaceAll("000(?!\\d)", "k");
+    }
+
     private TextView chip(String text, int color) {
         TextView c = text(text, 12, color, true);
         GradientDrawable bg = new GradientDrawable();
@@ -3880,12 +3895,11 @@ public class MainActivity extends Activity {
             TextView planNameView = text(p.name, 15, NAVY, true);
             planNameView.setSingleLine(true);
             planNameView.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            planNameView.setLayoutParams(new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            nameRow.addView(planNameView);
+            col.addView(planNameView);
             nameRow.addView(chip(p.price > 0 ? myNum(p.price) + " ကျပ်"
                     : "ဈေးမထည့်ရသေး", color));
             if (p.macBind) nameRow.addView(chip("MAC", color));
+            nameRow.setPadding(0, dp(4), 0, 0);
             col.addView(nameRow);
             StringBuilder sub = new StringBuilder();
             int[] lim = PlanLogic.parseLimit(p.limit);
@@ -4316,7 +4330,9 @@ public class MainActivity extends Activity {
         del.setLayoutParams(delLp);
         del.setOnClickListener(v -> confirmVoucherDelete(r));
         btnRow.addView(del);
-        right.addView(btnRow);
+        right.addView(btnRow, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
         cardLayout.addView(right);
         cardLayout.setClickable(true);
         cardLayout.setOnClickListener(v -> {
@@ -4656,7 +4672,8 @@ public class MainActivity extends Activity {
         LinearLayout nameRow = new LinearLayout(this);
         nameRow.setOrientation(LinearLayout.HORIZONTAL);
         nameRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView nameView = text(c.name, 14, NAVY, true);
+        TextView nameView = text(c.name.equalsIgnoreCase(c.mac)
+                ? "အမည်မသိ device" : c.name, 14, NAVY, true);
         nameView.setSingleLine(true);
         nameView.setEllipsize(android.text.TextUtils.TruncateAt.END);
         nameView.setLayoutParams(new LinearLayout.LayoutParams(
@@ -4681,7 +4698,7 @@ public class MainActivity extends Activity {
         if (!c.uptime.isEmpty()) meta.append("  •  ").append(c.uptime);
         else if (!c.since.isEmpty()) meta.append("  •  ").append(c.since);
         if (!c.queueRate.isEmpty())
-            meta.append("  •  Speed ").append(c.queueRate);
+            meta.append("  •  Speed ").append(shortRate(c.queueRate));
         TextView metaView = text(meta.toString(), 13, MUTED, false);
         metaView.setPadding(0, dp(2), 0, 0);
         col.addView(metaView);
