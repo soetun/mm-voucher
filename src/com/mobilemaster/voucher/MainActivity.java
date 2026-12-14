@@ -448,7 +448,7 @@ public class MainActivity extends Activity {
         // branding, real Local status only — no fake Remote/Cloud).
         LinearLayout savedCard = new LinearLayout(this);
         savedCard.setOrientation(LinearLayout.VERTICAL);
-        savedCard.setPadding(dp(12), dp(12), dp(12), dp(12));
+        savedCard.setPadding(dp(10), dp(8), dp(10), dp(8));
         GradientDrawable savedBg = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 new int[]{Color.rgb(13, 47, 110), Color.rgb(21, 101, 192),
@@ -457,47 +457,43 @@ public class MainActivity extends Activity {
         savedCard.setBackground(savedBg);
         savedCard.setElevation(dp(4));
         LinearLayout savedTop = row();
-        TextView savedIcon = text("◉", 20, Color.WHITE, true);
+        TextView savedIcon = text("◉", 16, Color.WHITE, true);
         savedIcon.setGravity(Gravity.CENTER);
         GradientDrawable savedIconBg = new GradientDrawable();
         savedIconBg.setColor(Color.argb(55, 255, 255, 255));
         savedIconBg.setCornerRadius(dp(28));
         savedIcon.setBackground(savedIconBg);
-        savedIcon.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
+        savedIcon.setLayoutParams(new LinearLayout.LayoutParams(dp(36), dp(36)));
         savedTop.addView(savedIcon);
         LinearLayout savedCol = column();
         savedCol.setPadding(dp(14), 0, 0, 0);
-        savedRouterName = text("Mobile Master Router", 17, Color.WHITE, true);
+        savedRouterName = text("Mobile Master Router", 14, Color.WHITE, true);
         savedCol.addView(savedRouterName);
-        savedRouterStatus = text("○ Local မချိတ်ရသေးပါ", 13,
+        savedRouterStatus = text("○ Local မချိတ်ရသေးပါ", 11,
                 Color.WHITE, true);
         GradientDrawable statusPill = new GradientDrawable();
         statusPill.setColor(Color.argb(55, 255, 255, 255));
         statusPill.setCornerRadius(dp(20));
         savedRouterStatus.setBackground(statusPill);
-        savedRouterStatus.setPadding(dp(10), dp(3), dp(10), dp(3));
+        savedRouterStatus.setPadding(dp(8), dp(1), dp(8), dp(1));
         savedRouterStatus.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
         savedCol.addView(savedRouterStatus);
         savedRouterMeta = text("Local IP: "
-                + prefs().getString("ip", "10.10.10.1"), 14,
+                + prefs().getString("ip", "10.10.10.1"), 11,
                 Color.rgb(210, 230, 255), false);
         savedCol.addView(savedRouterMeta);
         savedTop.addView(savedCol);
         savedCard.addView(savedTop);
-        savedCard.addView(spacer(10));
-        Button localConnectBtn = bigButton("Local ချိတ်ဆက်ရန်", Color.WHITE);
-        localConnectBtn.setTextColor(BLUE);
-        localConnectBtn.setOnClickListener(v -> fetchRouterInfo());
-        savedCard.addView(localConnectBtn);
         savedCard.setClickable(true);
         savedCard.setOnClickListener(v -> routerConnectSheet());
         pages[0].addView(savedCard);
         pages[0].addView(groupHeader("Router အချက်အလက်"));
         LinearLayout routerCard = card(pages[0]);
+        routerCard.setPadding(dp(12), dp(4), dp(12), dp(6));
         infoName = text("Router", 17, NAVY, true);
-        infoStatus = text("○ မချိတ်ရသေးပါ", 14, MUTED, true);
+        infoStatus = text("○ မချိတ်ရသေးပါ", 12, MUTED, true);
         infoModel = infoRow(routerCard, "Router Model");
         infoSerial = infoRow(routerCard, "စီရီးနံပါတ်");
         infoVersion = infoRow(routerCard, "RouterOS Version");
@@ -507,36 +503,36 @@ public class MainActivity extends Activity {
         infoWan = infoRow(routerCard, "WAN IP (ether1)");
         infoHotspot = infoRow(routerCard, "Hotspot IP");
 
-        routerCard.addView(spacer(10));
+        routerCard.addView(spacer(4));
         LinearLayout statRow = row();
         LinearLayout cpuCol = column();
-        cpuCol.addView(text("CPU", 14, NAVY, true));
+        cpuCol.addView(text("CPU", 12, NAVY, true));
         cpuBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         cpuBar.setMax(100);
         cpuCol.addView(cpuBar);
-        infoCpuText = text("--", 14, BLUE, true);
+        infoCpuText = text("--", 12, BLUE, true);
         cpuCol.addView(infoCpuText);
         LinearLayout ramCol = column();
-        ramCol.addView(text("RAM", 14, NAVY, true));
+        ramCol.addView(text("RAM", 12, NAVY, true));
         ramBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         ramBar.setMax(100);
         ramCol.addView(ramBar);
-        infoRamText = text("--", 14, BLUE, true);
+        infoRamText = text("--", 12, BLUE, true);
         ramCol.addView(infoRamText);
         statRow.addView(cpuCol);
         statRow.addView(gap());
         statRow.addView(ramCol);
         routerCard.addView(statRow);
 
-        routerCard.addView(spacer(8));
+        routerCard.addView(spacer(2));
         LinearLayout trafficRow = row();
         LinearLayout downCol = column();
-        downCol.addView(text("↓ Downlink", 14, NAVY, true));
-        infoDown = text("--", 14, MUTED, true);
+        downCol.addView(text("↓ Downlink", 12, NAVY, true));
+        infoDown = text("--", 12, MUTED, true);
         downCol.addView(infoDown);
         LinearLayout upCol = column();
-        upCol.addView(text("↑ Uplink", 14, NAVY, true));
-        infoUp = text("--", 14, MUTED, true);
+        upCol.addView(text("↑ Uplink", 12, NAVY, true));
+        infoUp = text("--", 12, MUTED, true);
         upCol.addView(infoUp);
         trafficRow.addView(downCol);
         trafficRow.addView(gap());
@@ -1393,15 +1389,15 @@ public class MainActivity extends Activity {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(0, dp(5), 0, dp(5));
-        TextView lab = text(labelText, 14, MUTED, false);
+        r.setPadding(0, dp(1), 0, dp(1));
+        TextView lab = text(labelText, 11, MUTED, false);
         lab.setLayoutParams(new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         r.addView(lab);
-        TextView val = text("--", 14, NAVY, true);
+        TextView val = text("--", 11, NAVY, true);
         val.setGravity(Gravity.END);
         val.setLayoutParams(new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f));
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.7f));
         r.addView(val);
         parent.addView(r);
         View divider = new View(this);
