@@ -5331,7 +5331,7 @@ public class MainActivity extends Activity {
 
     private void accountDialog() {
         infoDialog("အကောင့်အချက်အလက်",
-                "Mobile Master Voucher\nVersion 3.9\n\n"
+                "Mobile Master Voucher\nVersion " + appVersion() + "\n\n"
                 + "ဒီ app က Local app ပါ — account ဖွင့်ရန် မလိုပါ၊ "
                 + "လစဉ်ကြေး / သက်တမ်းကုန်တာ မရှိပါ။\n\n"
                 + "Router IP: " + ipField.getText().toString().trim() + "\n"
@@ -6049,7 +6049,7 @@ public class MainActivity extends Activity {
         String plan = packages.isEmpty()
                 ? "1day • 3,000 Ks • 5GB" : planSummary(packages.get(0));
         List<String[]> lines = EscPosLogic.receiptLines(design,
-                shopName() + " WiFi", plan, "ABC123", null, wifiName());
+                shopName(), plan, "ABC123", null, wifiName());
         return receiptBitmap(lines.toArray(new String[0][]), design);
     }
 
@@ -6154,7 +6154,7 @@ public class MainActivity extends Activity {
         String when = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
                 .format(new Date());
         List<String[]> lines = EscPosLogic.receiptLines(design,
-                shopName() + " WiFi",
+                shopName(),
                 "Test Print • " + EscPosLogic.designName(design)
                         + " • " + paper + "mm",
                 "ABC123", null, wifiName());
@@ -6191,7 +6191,7 @@ public class MainActivity extends Activity {
                 boolean separate =
                         lastLoginType == VoucherLogic.LOGIN_SEPARATE;
                 List<String[]> lines = EscPosLogic.receiptLines(design,
-                        shopName() + " WiFi", planSummary(lastCreatedPkg),
+                        shopName(), planSummary(lastCreatedPkg),
                         pair[0], separate ? pair[1] : null, wifiName());
                 pages.add(receiptBitmap(
                         lines.toArray(new String[0][]), design));
@@ -6199,7 +6199,7 @@ public class MainActivity extends Activity {
         } else {
             for (String code : lastCodes) {
                 List<String[]> lines = EscPosLogic.receiptLines(design,
-                        shopName() + " WiFi", planSummaryForCode(code),
+                        shopName(), planSummaryForCode(code),
                         code, null, wifiName());
                 pages.add(receiptBitmap(
                         lines.toArray(new String[0][]), design));
@@ -6262,8 +6262,6 @@ public class MainActivity extends Activity {
         } else {
             float dashLen = 10f * scale, gapLen = 7f * scale;
             for (float x = pad; x < width - pad; x += dashLen + gapLen) {
-                canvas.drawLine(x, pad / 2f,
-                        Math.min(x + dashLen, width - pad), pad / 2f, dash);
                 canvas.drawLine(x, height - pad / 2f,
                         Math.min(x + dashLen, width - pad),
                         height - pad / 2f, dash);
@@ -6520,7 +6518,7 @@ public class MainActivity extends Activity {
             // v3.7 batch cards: shop, plan/price/duration/data, credentials.
             for (String[] pair : lastCreated) {
                 html.append("<div class='v'><div class='shop'>")
-                        .append(htmlEscape(shopName())).append(" WiFi</div>")
+                        .append(htmlEscape(shopName())).append("</div>")
                         .append("<div class='plan'>")
                         .append(htmlEscape(planSummary(lastCreatedPkg)))
                         .append("</div>");
@@ -6541,7 +6539,7 @@ public class MainActivity extends Activity {
             for (String code : lastCodes) {
                 html.append("<div class='v'><div class='shop'>")
                         .append(htmlEscape(shopName()))
-                        .append(" WiFi</div>");
+                        .append("</div>");
                 String plan = planSummaryForCode(code);
                 if (!plan.isEmpty())
                     html.append("<div class='plan'>")
@@ -7113,7 +7111,7 @@ public class MainActivity extends Activity {
 
     private void aboutDialog() {
         infoDialog("App အကြောင်း",
-                "Mobile Master Voucher\nVersion 3.9\n\n"
+                "Mobile Master Voucher\nVersion " + appVersion() + "\n\n"
                         + "Mobile Master ဆိုင်အတွက် ကိုယ်ပိုင် voucher app။\n"
                         + "အခမဲ့၊ ကြော်ငြာမပါ၊ account မလို။\n\n"
                         + "Router auto ရှာတာ၊ ပလန်ဆောက်တာ၊ ဘောက်ချာထုတ်တာ၊ "
