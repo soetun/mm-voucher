@@ -412,7 +412,7 @@ public class MainActivity extends Activity {
         appTitle.setLayoutParams(new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         top.addView(appTitle);
-        TextView ver = text("Version " + appVersion(), 12, MUTED, false);
+        TextView ver = text("", 12, MUTED, false);
         top.addView(ver);
         Button topRefresh = outlineButton("⟳", BLUE);
         topRefresh.setTextSize(17);
@@ -451,7 +451,9 @@ public class MainActivity extends Activity {
         savedCard.setOrientation(LinearLayout.VERTICAL);
         savedCard.setPadding(dp(10), dp(8), dp(10), dp(8));
         GradientDrawable savedBg = new GradientDrawable();
-        savedBg.setColor(Color.rgb(28, 34, 52));
+        savedBg.setOrientation(GradientDrawable.Orientation.TL_BR);
+        savedBg.setColors(new int[]{Color.rgb(109, 40, 217),
+                Color.rgb(79, 70, 229), Color.rgb(8, 145, 178)});
         savedBg.setCornerRadius(dp(16));
         savedCard.setBackground(savedBg);
         
@@ -653,7 +655,7 @@ public class MainActivity extends Activity {
         durRow.addView(gap());
         durRow.addView(unitCol);
         g3.addView(durRow);
-        g3.addView(label("Data limit (GB) — 0 ဆိုရင် အကန့်အသတ်မရှိ"));
+        g3.addView(label("Data (GB)"));
         dataField = field("5", InputType.TYPE_CLASS_NUMBER
                 | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         dataField.setHint("ဥပမာ - 5");
@@ -661,13 +663,13 @@ public class MainActivity extends Activity {
         g3.addView(sectionLabel("အမြန်နှုန်း ကန့်သတ်ချက်များ"));
         LinearLayout speedRow = row();
         LinearLayout downCol2 = column();
-        downCol2.addView(label("Download (MB/s)"));
+        downCol2.addView(label("Download (Mbps)"));
         speedField = field("5", InputType.TYPE_CLASS_NUMBER
                 | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         speedField.setHint("ဥပမာ - 5");
         downCol2.addView(speedField);
         LinearLayout upCol2 = column();
-        upCol2.addView(label("Upload (MB/s)"));
+        upCol2.addView(label("Upload (Mbps)"));
         uploadField = field("5", InputType.TYPE_CLASS_NUMBER
                 | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         uploadField.setHint("ဥပမာ - 5");
@@ -1238,7 +1240,7 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         nav.setLayoutParams(navLp);
 
-        String[] navIcons = {"◎", "▤", "▦", "👥", "⚙"};
+        String[] navIcons = {"🏠", "🏷", "🎫", "👥", "⚙️"};
         String[] navLabels = {"ရောက်တာ", "ပလန်", "ဘောက်ချာ",
                 "ဖောက်သည်", "ဆက်တင်များ"};
         navButtons = new Button[5];
@@ -1468,7 +1470,7 @@ public class MainActivity extends Activity {
 
     private TextView note(String s) {
         TextView t = text(s, 12, MUTED, false);
-        t.setLineSpacing(0, 1.1f);
+        t.setVisibility(View.GONE);
         return t;
     }
 
@@ -1633,8 +1635,13 @@ public class MainActivity extends Activity {
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setAllCaps(false);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(color);
-        bg.setCornerRadius(dp(16));
+        if (color == BLUE) {
+            bg.setOrientation(GradientDrawable.Orientation.LEFT_RIGHT);
+            bg.setColors(new int[]{Color.rgb(139, 92, 246), Color.rgb(59, 130, 246)});
+        } else {
+            bg.setColor(color);
+        }
+        bg.setCornerRadius(dp(26));
         b.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x40FFFFFF), bg, null));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -2336,7 +2343,7 @@ public class MainActivity extends Activity {
         if (upload == null || upload <= 0 || upload > 100) {
             uploadField.setError("Upload Speed ထည့်ပါ။ ဥပမာ — 5");
             uploadField.requestFocus();
-            planDialog("ဖြည့်တာ စစ်ပါ", "Upload Speed ထည့်ပါ။ ဥပမာ — 5 (MB/s)");
+            planDialog("ဖြည့်တာ စစ်ပါ", "Upload Speed ထည့်ပါ။ ဥပမာ — 5 (Mbps)");
             return;
         }
         if (userLimit == null || userLimit <= 0 || userLimit > 100) {
@@ -4880,11 +4887,11 @@ public class MainActivity extends Activity {
         box.setPadding(dp(18), dp(6), dp(18), 0);
         box.addView(note(c.name + " (" + c.ip + ") အတွက် Speed "
                 + "ကန့်သတ်ချက်။ 0 ထည့်ရင် ကန့်သတ်ချက် ဖယ်ပါမယ်။"));
-        box.addView(label("Download (MB/s)"));
+        box.addView(label("Download (Mbps)"));
         EditText downField = field(down > 0 ? PlanLogic.formatSpeed(down) : "5",
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         box.addView(downField);
-        box.addView(label("Upload (MB/s)"));
+        box.addView(label("Upload (Mbps)"));
         EditText upField = field(up > 0 ? PlanLogic.formatSpeed(up) : "2",
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         box.addView(upField);
@@ -5007,9 +5014,9 @@ public class MainActivity extends Activity {
         c.setGravity(Gravity.CENTER);
         c.setPadding(dp(6), dp(8), dp(6), dp(8));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(CARD);
-        bg.setCornerRadius(dp(16));
-        bg.setStroke(dp(1), LINE);
+        bg.setColor((color & 0x00FFFFFF) | 0x2E000000);
+        bg.setCornerRadius(dp(20));
+        
         c.setBackground(bg);
         c.setElevation(dp(2));
         c.setLayoutParams(new LinearLayout.LayoutParams(
@@ -5066,8 +5073,7 @@ public class MainActivity extends Activity {
             if (at >= day) { todaySum += price; todayCount++; }
         }
         salesNote.setText("ဒီနေ့ " + todayCount + " စောင်  •  ဒီလ " + monthCount
-                + " စောင်\nဒီဖုန်းက ထုတ်တဲ့ ဘောက်ချာပဲ ပါပါတယ်\n"
-                + "လက်ရှိ ဘောက်ချာများ သုံးထားသော data: " + gbText(voucherBytes));
+                + " စောင်  •  Data " + gbText(voucherBytes));
         salesToday.setText(String.format(Locale.US, "%,d", todaySum));
         salesMonth.setText(String.format(Locale.US, "%,d", monthSum));
     }
@@ -5206,7 +5212,7 @@ public class MainActivity extends Activity {
                             val = val.replace("h", "");
                         }
                         if (f == dataField)
-                            planTypeSpinner.setSelection("0".equals(val) ? 1 : 2);
+                            planTypeSpinner.setSelection("0".equals(val) ? 1 : 0);
                         f.setText(val);
                         f.setError(null);
                         d.dismiss();
