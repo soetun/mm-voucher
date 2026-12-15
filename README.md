@@ -40,7 +40,7 @@ Master Soe အတွက် ကိုယ်ပိုင် MikroTik WiFi voucher 
 
 ### ၂။ Voucher ထုတ်ရန်
 - Package ရွေးပါ (ဥပမာ ၁ ရက် — ၁,၀၀၀ ကျပ်)
-- အရေအတွက် ထည့်ပါ (အများဆုံး 200)
+- အရေအတွက် ထည့်ပါ (အများဆုံး 500)
 - **"Voucher ထုတ်မယ်"** နှိပ်ပါ။ Code တွေ ပေါ်လာပါမယ်။
 - **"Share / ပို့မယ်"** နှိပ်ပြီး Messenger / Viber စတာနဲ့ customer ကို ပို့လို့ရပါတယ်။
 
@@ -67,7 +67,8 @@ Code တခုကို **ဖုန်းတလုံးပဲ** သုံးလ
 
 - Router password ကို ဖုန်းထဲမှာ သိမ်းထားပါတယ် (ကိုယ့်ဖုန်းမို့ အဆင်ပြေအောင်ပါ)။
   ဖုန်းကို သူများကို မပေးပါနဲ့။
-- Voucher သုံးသူတွေက ဆိုင်သုံး network (192.168.88.x) ကို ဝင်လို့ မရအောင် ကာကွယ်ထားပါတယ်။
+- Voucher သုံးသူတွေက ဆိုင်သုံး network (router ရဲ့ LAN subnet အားလုံး) နဲ့ router login (API/WinBox/SSH) ကို ဝင်လို့ မရအောင် ကာကွယ်ထားပါတယ်။
+  (Admin ဖုန်းကို voucher WiFi ပေါ်မှာ မချိတ်ဘဲ ဆိုင်အဓိက WiFi နဲ့ပဲ ချိတ်ပါ။)
 - App က ဆိုင် WiFi (router နဲ့ တူ network) ထဲကနေပဲ router ကို ချိတ်လို့ရပါတယ်။
   အပြင်ကနေ လှမ်းစီမံလို့ မရပါ — ဒါက လုံခြုံရေးအတွက်ပါ။
 
@@ -81,6 +82,7 @@ Code တခုကို **ဖုန်းတလုံးပဲ** သုံးလ
 ## Developer မှတ်ချက်
 
 - Package: `com.mobilemaster.voucher`, minSdk 26, targetSdk 34
-- Source: `src/com/mobilemaster/voucher/` (MainActivity.java, MikroTikClient.java)
+- Version: 4.3 (versionCode 27)
+- Source: `src/com/mobilemaster/voucher/` (MainActivity.java, MikroTikClient.java ...)
 - Build: `./build.sh` (tools/ ထဲမှာ JDK 17 + Android SDK လိုပါတယ်)
 - MikroTik API protocol ကို ကိုယ်တိုင် ရေးထားပါတယ် (port 8728, login အဟောင်း/အသစ် နှစ်မျိုးလုံး ရပါတယ်)။

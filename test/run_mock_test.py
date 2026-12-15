@@ -1,5 +1,5 @@
 import subprocess, sys, time, os, re
-base = os.path.expanduser('~/workspace/mobile-master-voucher')
+base = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 # --- v3.5 settings-crash regression audit ---
 # v3.4 dlg() called itself in light mode -> StackOverflowError on
 # every Settings tap. Guard against that class of bug returning.
@@ -12,7 +12,7 @@ assert 'dlg()' not in m.group(1), 'dlg() must not call itself: ' + m.group(1)
 assert 'Theme_Material_Light_Dialog_Alert' in m.group(1), 'light dialog theme'
 assert 'Theme_Material_Dialog_Alert' in m.group(1), 'dark dialog theme'
 rows = re.findall(r'menuRow\(\w+Card,', src)
-assert len(rows) == 24, f'settings rows {len(rows)}'
+assert len(rows) == 25, f'settings rows {len(rows)}'
 for handler in ['accountDialog', 'identityDialog', 'salesDialog',
                 'languageDialog', 'routerSettingsDialog', 'loadBalanceDialog',
                 'shareProtectionDialog', 'bypassDialog',
@@ -24,7 +24,7 @@ for handler in ['accountDialog', 'identityDialog', 'salesDialog',
     assert f'void {handler}(' in src, f'missing settings handler {handler}'
 assert 'settingsError(title, e)' in src, 'menuRow crash guard'
 assert 'installCrashHandler()' in src, 'uncaught crash handler'
-assert 'BG = Color.rgb(243, 246, 251)' in src, 'light palette reset'
+assert 'BG = Color.rgb(246, 247, 251)' in src, 'light palette reset'
 print(f'SETTINGS AUDIT PASS rows={len(rows)} dlg-nonrecursive light+dark')
 
 # --- v3.7 create vouchers screen audit ---
@@ -33,7 +33,7 @@ for need in ['ဘောက်ချာ ထုတ်မယ်','ပလန် (Use
              'အရေအတွက်','Code အမျိုးအစား','ဂဏန်းပဲ','စာလုံးနဲ့ ဂဏန်း',
              'စာလုံးပဲ','Code အရှည်','4 လုံး','6 လုံး','8 လုံး','10 လုံး',
              'ထုတ်ပြီးရင် Print ထုတ်မယ်','openCreateVouchers',
-             'startCreateVouchers','createCancelled','Version 4.0']:
+             'startCreateVouchers','createCancelled']:
     assert need in src, f'create screen missing {need}'
 for q in ['10, 50, 100, 500']:
     assert q in src, 'quick quantity buttons'
@@ -50,7 +50,7 @@ assert 'v -> printerDialog()' in src, 'settings printer row opens chooser'
 assert src.count('markPrinted(codesToMark)') == 1, 'mark only on BT success'
 man = open(base + '/AndroidManifest.xml').read()
 for need in ['BLUETOOTH_CONNECT','maxSdkVersion="30"',
-             'versionCode="24"','versionName="4.0"']:
+             'versionCode="27"','versionName="4.3"']:
     assert need in man, f'manifest missing {need}'
 print('PRINTER AUDIT PASS')
 

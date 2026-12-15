@@ -35,7 +35,7 @@ public final class EscPosLogic {
     public static final String[] DESIGN_NAMES = {
             "ပုံမှန်", "ကျစ်လစ်", "Code ကြီး", "ဘောင်ကတ်"};
     public static final String[] DESIGN_DESCS = {
-            "ပုံမှန် အရွယ်အစား၊ ရှင်းရှင်းလင်းလင်း",
+            "ရိုးရိုးရှင်းရှင်း၊ ပုံမှန်အရွယ်အစား",
             "တိုတိုကျစ်ကျစ်၊ စက္ကူ သက်သာတယ်",
             "Code စာလုံး အကြီးကြီး၊ ဖတ်ရလွယ်တယ်",
             "ဘောင်ပါတဲ့ ကတ်ပုံစံ"};
@@ -72,11 +72,12 @@ public final class EscPosLogic {
             lines.add(new String[]{"WiFi: " + wifi, "20", "0"});
             return lines;
         }
-        int shopSize = d == DESIGN_BIG_CODE ? 28 : 30;
-        int planSize = d == DESIGN_BIG_CODE ? 22 : 24;
-        int codeSize = d == DESIGN_BIG_CODE ? 72 : 52;
+        // Clean layout: shop, plan, code, WiFi name. Nothing else.
+        int shopSize = d == DESIGN_BIG_CODE ? 28 : 28;
+        int planSize = 22;
+        int codeSize = d == DESIGN_BIG_CODE ? 72 : 56;
         int credSize = d == DESIGN_BIG_CODE ? 54 : 40;
-        int labelSize = d == DESIGN_BIG_CODE ? 20 : 22;
+        int labelSize = 20;
         lines.add(new String[]{shopWifi, String.valueOf(shopSize), "1"});
         if (plan != null && !plan.isEmpty())
             lines.add(new String[]{plan, String.valueOf(planSize), "0"});
@@ -88,8 +89,7 @@ public final class EscPosLogic {
         } else {
             lines.add(new String[]{user, String.valueOf(codeSize), "1"});
         }
-        lines.add(new String[]{"WiFi: " + wifi, "24", "0"});
-        lines.add(new String[]{"Code တခုကို ဖုန်းတလုံးပဲ", "24", "0"});
+        lines.add(new String[]{"WiFi: " + wifi, "22", "0"});
         return lines;
     }
 

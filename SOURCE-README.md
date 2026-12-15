@@ -1,7 +1,7 @@
-# Mobile Master Voucher — Source Code v4.0
+# Mobile Master Voucher — Source Code v4.3
 
 Package: com.mobilemaster.voucher
-Version: 4.0 (versionCode 24)
+Version: 4.3 (versionCode 27)
 
 ## Files
 - src/com/mobilemaster/voucher/MainActivity.java — main UI (Home / Plan / Voucher / Customers / Settings), compact grouped UI

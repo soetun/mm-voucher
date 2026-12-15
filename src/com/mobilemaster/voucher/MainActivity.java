@@ -199,7 +199,7 @@ public class MainActivity extends Activity {
         final String detail = "ဒီ ဆက်တင် ဖွင့်လို့ မရပါ — " + title
                 + "\n\nအကြောင်းရင်း: " + e.getClass().getSimpleName()
                 + (e.getMessage() == null ? "" : ": " + e.getMessage())
-                + "\n\nApp မပိတ်ပါ။ ဒီစာကို Muse ကို ပို့ပေးပါ။";
+                + "\n\nApp မပိတ်ပါ။ ဒီစာကို Copy ကူးပြီး developer ကို ပို့ပေးပါ။";
         ui.post(() -> {
             try {
                 if (isFinishing() || isDestroyed()) return;
@@ -3488,18 +3488,20 @@ public class MainActivity extends Activity {
                 appendLog(sb, "✓ Internet ထွက်ဖို့ NAT ဆောက်ပြီးပါပြီ");
             }
 
-            // Protect shop LAN from voucher users
-            if (exists(client, "/ip/firewall/filter/print",
-                    "?comment=MobileMasterVoucher-ProtectLAN")) {
-                appendLog(sb, "• ဆိုင် network ကာကွယ်မှု ရှိပြီးသားပါ");
-            } else {
-                client.command("/ip/firewall/filter/add",
-                        "=chain=forward",
-                        "=src-address=10.5.50.0/24",
-                        "=dst-address=192.168.88.0/24",
-                        "=action=drop",
-                        "=comment=MobileMasterVoucher-ProtectLAN");
-                appendLog(sb, "✓ ဆိုင် network ကာကွယ်မှု ဆောက်ပြီးပါပြီ");
+            // Protect shop LAN from voucher users. The LAN subnets are read
+            // from the router itself (not assumed to be 192.168.88.0/24).
+            try {
+                protectLan(client, sb);
+            } catch (Exception e) {
+                appendLog(sb, "• ဆိုင် network ကာကွယ်မှု ဆောက်မရပါ: " + e.getMessage());
+            }
+
+            // Keep voucher users away from the router's own login services
+            try {
+                protectRouterServices(client);
+                appendLog(sb, "✓ Router ကို voucher သုံးသူက ဝင်မရအောင် ကာကွယ်ပြီးပါပြီ");
+            } catch (Exception e) {
+                appendLog(sb, "• Router ကာကွယ်မှု ဆောက်မရပါ: " + e.getMessage());
             }
 
             // Default voucher profiles
@@ -3513,6 +3515,54 @@ public class MainActivity extends Activity {
                     + "voucher code ထည့်ရင် internet ရပါမယ်။\n"
                     + "အခု အောက်မှာ Voucher ထုတ်လို့ ရပါပြီ။");
         });
+    }
+
+    /** One drop rule per router LAN subnet, hotspot and WAN excluded. */
+    private void protectLan(MikroTikClient client, StringBuilder sb) throws Exception {
+        int made = 0;
+        for (Map<String, String> a : client.command("/ip/address/print").rows) {
+            String iface = a.getOrDefault("interface", "");
+            String addr = a.getOrDefault("address", "");
+            String net = a.getOrDefault("network", "");
+            if (addr.isEmpty() || net.isEmpty() || !addr.contains("/")) continue;
+            if ("true".equals(a.get("disabled"))) continue;
+            if (iface.equals("ether1") || iface.contains("hotspot")) continue;
+            if (addr.startsWith("10.5.50.")) continue;
+            String cidr = net + addr.substring(addr.indexOf('/'));
+            String comment = "MobileMasterVoucher-ProtectLAN-" + cidr;
+            if (exists(client, "/ip/firewall/filter/print", "?comment=" + comment)) {
+                made++;
+                continue;
+            }
+            client.command("/ip/firewall/filter/add",
+                    "=chain=forward",
+                    "=src-address=10.5.50.0/24",
+                    "=dst-address=" + cidr,
+                    "=action=drop",
+                    "=comment=" + comment);
+            made++;
+            appendLog(sb, "✓ ဆိုင် network " + cidr + " ကာကွယ်ပြီးပါပြီ");
+        }
+        if (made == 0)
+            appendLog(sb, "• ကာကွယ်စရာ LAN subnet မတွေ့ပါ");
+    }
+
+    /** Block hotspot users from API / WinBox / SSH / Telnet / FTP on the router. */
+    private void protectRouterServices(MikroTikClient client) throws Exception {
+        String comment = "MobileMasterVoucher-ProtectRouter";
+        if (exists(client, "/ip/firewall/filter/print", "?comment=" + comment)) return;
+        List<String> words = new java.util.ArrayList<>(java.util.Arrays.asList(
+                "/ip/firewall/filter/add", "=chain=input",
+                "=src-address=10.5.50.0/24", "=protocol=tcp",
+                "=dst-port=21,22,23,2000,8291,8728,8729",
+                "=action=drop", "=comment=" + comment));
+        for (Map<String, String> r : client.command("/ip/firewall/filter/print").rows) {
+            if (!"true".equals(r.get("dynamic"))) {
+                words.add("=place-before=" + r.get(".id"));
+                break;
+            }
+        }
+        client.command(words.toArray(new String[0]));
     }
 
     /** Drop rule for port 53 on ether1, placed above the static rules. */
@@ -6452,11 +6502,12 @@ public class MainActivity extends Activity {
             credCss = ".cred{font-size:22px;font-weight:bold;letter-spacing:2px}";
             shopCss = ".shop{font-size:20px;font-weight:bold}";
         } else {
-            cardCss = ".v{border:2px dashed #333;border-radius:12px;"
-                    + "padding:14px;margin:10px auto;width:280px}";
-            codeCss = ".code{font-size:34px;font-weight:bold;letter-spacing:3px}";
+            cardCss = ".v{border:1px solid #333;"
+                    + "padding:12px;margin:10px auto;width:280px;"
+                    + "page-break-inside:avoid}";
+            codeCss = ".code{font-size:36px;font-weight:bold;letter-spacing:3px;margin:8px 0}";
             credCss = ".cred{font-size:22px;font-weight:bold;letter-spacing:2px}";
-            shopCss = ".shop{font-size:20px;font-weight:bold}";
+            shopCss = ".shop{font-size:18px;font-weight:bold}";
         }
         StringBuilder html = new StringBuilder();
         html.append("<html><head><meta charset='utf-8'><style>")
@@ -6484,7 +6535,7 @@ public class MainActivity extends Activity {
                             .append(htmlEscape(pair[0])).append("</div>");
                 }
                 html.append("<div>WiFi: ").append(htmlEscape(wifiName()))
-                        .append("</div><div>Code တခုကို ဖုန်းတလုံးပဲ</div></div>");
+                        .append("</div></div>");
             }
         } else {
             for (String code : lastCodes) {
@@ -6499,7 +6550,7 @@ public class MainActivity extends Activity {
                         .append(htmlEscape(code))
                         .append("</div><div>WiFi: ")
                         .append(htmlEscape(wifiName()))
-                        .append("</div><div>Code တခုကို ဖုန်းတလုံးပဲ</div></div>");
+                        .append("</div></div>");
             }
         }
         html.append("</body></html>");
