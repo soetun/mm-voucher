@@ -686,6 +686,19 @@ public class MainActivity extends Activity {
         g3.addView(macBindCheck);
         g3.addView(note("ပထမဆုံး ချိတ်တဲ့ device နဲ့ code ကို တွဲထားပါမယ်။"));
         g3.addView(spacer(10));
+        picker(durField, "အချိန်",
+                new String[]{"၁ နာရီ", "၃ နာရီ", "၄ နာရီ", "၁ ရက်", "၃ ရက်", "၇ ရက်", "၃၀ ရက်"},
+                new String[]{"1h", "3h", "4h", "1", "3", "7", "30"});
+        picker(dataField, "Data",
+                new String[]{"အကန့်အသတ်မရှိ", "500 MB", "1 GB", "2 GB", "5 GB", "10 GB"},
+                new String[]{"0", "0.5", "1", "2", "5", "10"});
+        String[] speeds = {"1", "2", "3", "5", "10", "20"};
+        String[] mbps = {"1 Mbps", "2 Mbps", "3 Mbps", "5 Mbps", "10 Mbps", "20 Mbps"};
+        picker(speedField, "Download speed", mbps, speeds);
+        picker(uploadField, "Upload speed", mbps, speeds);
+        picker(userLimitField, "Code တစ်ခုကို ဖုန်းအရေအတွက်",
+                new String[]{"၁ လုံး", "၂ လုံး", "၃ လုံး", "၅ လုံး"},
+                new String[]{"1", "2", "3", "5"});
         planSaveBtn = bigButton("သိမ်းမည်", BLUE);
         planSaveBtn.setOnClickListener(v -> addOwnPackage());
         g3.addView(planSaveBtn);
@@ -5173,6 +5186,47 @@ public class MainActivity extends Activity {
         return bytes >= (1L << 30)
                 ? String.format(Locale.US, "%.2f GB", bytes / (double) (1L << 30))
                 : String.format(Locale.US, "%.1f MB", bytes / (double) (1L << 20));
+    }
+
+    /** Tap a plan field to choose a preset; "Custom" lets the person type. */
+    private void picker(EditText f, String title, String[] labels, String[] values) {
+        int typed = f.getInputType();
+        View.OnClickListener open = v -> {
+            int now = -1;
+            String cur = f.getText().toString();
+            if (f == durField)
+                cur += unitSpinner.getSelectedItemPosition() == 1 ? "h" : "";
+            for (int i = 0; i < values.length; i++)
+                if (values[i].equals(cur)) now = i;
+            dlg().setTitle(title)
+                    .setSingleChoiceItems(labels, now, (d, i) -> {
+                        String val = values[i];
+                        if (f == durField) {
+                            unitSpinner.setSelection(val.endsWith("h") ? 1 : 0);
+                            val = val.replace("h", "");
+                        }
+                        if (f == dataField)
+                            planTypeSpinner.setSelection("0".equals(val) ? 1 : 2);
+                        f.setText(val);
+                        f.setError(null);
+                        d.dismiss();
+                    })
+                    .setNeutralButton("✏ Custom", (d, w) -> {
+                        f.setFocusableInTouchMode(true);
+                        f.setInputType(typed);
+                        f.setOnClickListener(null);
+                        f.requestFocus();
+                        f.selectAll();
+                        ((android.view.inputmethod.InputMethodManager)
+                                getSystemService(INPUT_METHOD_SERVICE))
+                                .showSoftInput(f, 0);
+                    })
+                    .show();
+        };
+        f.setFocusable(false);
+        f.setCompoundDrawablesWithIntrinsicBounds(
+                0, 0, android.R.drawable.arrow_down_float, 0);
+        f.setOnClickListener(open);
     }
 
     private void updateCounts() {
