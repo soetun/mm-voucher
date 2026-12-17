@@ -6280,9 +6280,8 @@ public class MainActivity extends Activity {
         int width = EscPosLogic.dotsForPaper(printerPaperMm());
         float scale = width / 384f;
         int pad = Math.round((design == EscPosLogic.DESIGN_COMPACT
-                ? 6 : 12) * scale);
-        int lineGap = Math.round((design == EscPosLogic.DESIGN_COMPACT
-                ? 3 : 6) * scale);
+                ? 4 : 8) * scale);
+        int lineGap = Math.round(2 * scale);
         int textWidth = width - pad * 2;
         List<StaticLayout> layouts = new ArrayList<>();
         int height = pad;

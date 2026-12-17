@@ -59,37 +59,25 @@ public final class EscPosLogic {
         int d = clampDesign(design);
         boolean separate = pass != null && !pass.isEmpty();
         List<String[]> lines = new ArrayList<>();
-        if (d == DESIGN_COMPACT) {
-            lines.add(new String[]{shopWifi, "26", "1"});
-            if (plan != null && !plan.isEmpty())
-                lines.add(new String[]{plan, "20", "0"});
-            if (separate) {
-                lines.add(new String[]{"Username: " + user, "30", "1"});
-                lines.add(new String[]{"Password: " + pass, "30", "1"});
-            } else {
-                lines.add(new String[]{user, "42", "1"});
-            }
-            lines.add(new String[]{"WiFi: " + wifi, "20", "0"});
-            return lines;
-        }
-        int shopSize = d == DESIGN_BIG_CODE ? 28 : 30;
-        int planSize = d == DESIGN_BIG_CODE ? 22 : 24;
-        int codeSize = d == DESIGN_BIG_CODE ? 72 : 52;
-        int credSize = d == DESIGN_BIG_CODE ? 54 : 40;
-        int labelSize = d == DESIGN_BIG_CODE ? 20 : 22;
+        // Show the network name only when it adds something the shop line lacks.
+        boolean sameName = wifi == null || wifi.isEmpty()
+                || shopWifi.toLowerCase().startsWith(wifi.toLowerCase());
+        boolean big = d == DESIGN_BIG_CODE;
+        int shopSize = 22, planSize = 16, labelSize = 14;
+        int codeSize = d == DESIGN_COMPACT ? 34 : big ? 52 : 40;
+        int credSize = d == DESIGN_COMPACT ? 26 : big ? 38 : 30;
         lines.add(new String[]{shopWifi, String.valueOf(shopSize), "1"});
         if (plan != null && !plan.isEmpty())
             lines.add(new String[]{plan, String.valueOf(planSize), "0"});
         if (separate) {
-            lines.add(new String[]{"Username", String.valueOf(labelSize), "0"});
-            lines.add(new String[]{user, String.valueOf(credSize), "1"});
-            lines.add(new String[]{"Password", String.valueOf(labelSize), "0"});
-            lines.add(new String[]{pass, String.valueOf(credSize), "1"});
+            lines.add(new String[]{"Username: " + user, String.valueOf(credSize), "1"});
+            lines.add(new String[]{"Password: " + pass, String.valueOf(credSize), "1"});
         } else {
             lines.add(new String[]{user, String.valueOf(codeSize), "1"});
         }
-        lines.add(new String[]{"WiFi: " + wifi, "24", "0"});
-        lines.add(new String[]{"Code တခုကို ဖုန်းတလုံးပဲ", "24", "0"});
+        if (!sameName)
+            lines.add(new String[]{"WiFi: " + wifi, String.valueOf(planSize), "0"});
+        lines.add(new String[]{"1 code = 1 phone", String.valueOf(labelSize), "0"});
         return lines;
     }
 
