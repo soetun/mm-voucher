@@ -314,7 +314,8 @@ public class MainActivity extends Activity {
     private Spinner planTypeSpinner, expirySpinner;
     private CheckBox macBindCheck;
     private TextView countPlan, countVoucher, countActive;
-    private TextView salesToday, salesMonth, salesNote;
+    private TextView salesToday, salesMonth, salesNote, starText;
+    private android.widget.ProgressBar starBar;
     private TextView savedRouterName, savedRouterStatus, savedRouterMeta;
     private int activeCount = -1;
     private LinearLayout planList, voucherList, planFormCard, planHead;
@@ -539,6 +540,17 @@ public class MainActivity extends Activity {
         trafficRow.addView(gap());
         trafficRow.addView(upCol);
         routerCard.addView(trafficRow);
+
+        pages[0].addView(groupHeader("Starlink data (တလ)"));
+        LinearLayout starCard = card(pages[0]);
+        starText = text("", 12, NAVY, true);
+        starBar = new android.widget.ProgressBar(this, null,
+                android.R.attr.progressBarStyleHorizontal);
+        starBar.setMax(1000);
+        starCard.addView(starText);
+        starCard.addView(starBar);
+        starCard.setOnClickListener(v -> starlinkSettings());
+        updateStarlinkCard();
 
         pages[0].addView(groupHeader("အရေအတွက်"));
         LinearLayout countRow = row();
@@ -1326,6 +1338,21 @@ public class MainActivity extends Activity {
                 .append(lim[1] == 1 ? " ရက်" : " နာရီ");
         if (p.dataGb > 0) sb.append("  •  ")
                 .append(PlanLogic.formatSpeed(p.dataGb)).append(" GB");
+        return sb.toString();
+    }
+
+    /** English plan line for printed vouchers: name • price • time • data. */
+    private String planSummaryEn(Pkg p) {
+        if (p == null) return "";
+        StringBuilder sb = new StringBuilder(p.name);
+        if (p.price > 0)
+            sb.append("  •  ").append(String.format(Locale.US, "%,d", p.price)).append(" Ks");
+        int[] lim = PlanLogic.parseLimit(p.limit);
+        if (lim != null) sb.append("  •  ").append(lim[0])
+                .append(lim[1] == 1 ? (lim[0] == 1 ? " Day" : " Days")
+                        : (lim[0] == 1 ? " Hour" : " Hours"));
+        sb.append("  •  ").append(p.dataGb > 0
+                ? PlanLogic.formatSpeed(p.dataGb) + " GB" : "Unlimited");
         return sb.toString();
     }
 
@@ -3217,6 +3244,8 @@ public class MainActivity extends Activity {
                 if (!rows.isEmpty()) {
                     down = fmtBytes(parseLong(rows.get(0).get("rx-byte")));
                     up = fmtBytes(parseLong(rows.get(0).get("tx-byte")));
+                    trackStarlink(parseLong(rows.get(0).get("rx-byte"))
+                            + parseLong(rows.get(0).get("tx-byte")));
                 }
             } catch (Exception ignored) { }
 
@@ -5095,6 +5124,87 @@ public class MainActivity extends Activity {
         toast("ပြန်တွက်ပြီးပါပြီ");
     }
 
+    // ---- Starlink monthly data meter (counts ether1 rx+tx while app polls) ----
+    private java.util.Calendar cycleStart(int day) {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.set(java.util.Calendar.HOUR_OF_DAY, 0);
+        c.set(java.util.Calendar.MINUTE, 0);
+        c.set(java.util.Calendar.SECOND, 0);
+        if (c.get(java.util.Calendar.DAY_OF_MONTH) < day)
+            c.add(java.util.Calendar.MONTH, -1);
+        c.set(java.util.Calendar.DAY_OF_MONTH, day);
+        return c;
+    }
+
+    private synchronized void trackStarlink(long current) {
+        SharedPreferences sp = getSharedPreferences("starlink", MODE_PRIVATE);
+        int day = sp.getInt("day", 1);
+        String cycle = new SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                .format(cycleStart(day).getTime());
+        SharedPreferences.Editor e = sp.edit();
+        long total = sp.getLong("total", 0);
+        long last = sp.getLong("last", -1);
+        if (!cycle.equals(sp.getString("cycle", ""))) {
+            total = 0;
+            e.putString("cycle", cycle).putInt("warned", 0);
+        }
+        total += last < 0 ? 0 : (current >= last ? current - last : current);
+        e.putLong("total", total).putLong("last", current).apply();
+        double pct = total / (sp.getFloat("capTb", 5f) * 1e12);
+        int warned = sp.getInt("warned", 0);
+        if (pct >= 0.9 && warned < 2) {
+            sp.edit().putInt("warned", 2).apply();
+            runOnUiThread(() -> toast("⚠ Starlink data 90% ကျော်ပါပြီ"));
+        } else if (pct >= 0.8 && warned < 1) {
+            sp.edit().putInt("warned", 1).apply();
+            runOnUiThread(() -> toast("⚠ Starlink data 80% ကျော်ပါပြီ"));
+        }
+        runOnUiThread(this::updateStarlinkCard);
+    }
+
+    private void updateStarlinkCard() {
+        if (starText == null) return;
+        SharedPreferences sp = getSharedPreferences("starlink", MODE_PRIVATE);
+        float cap = sp.getFloat("capTb", 5f);
+        double used = sp.getLong("total", 0) / 1e12;
+        java.util.Calendar next = cycleStart(sp.getInt("day", 1));
+        next.add(java.util.Calendar.MONTH, 1);
+        long left = Math.max(1, (next.getTimeInMillis() - System.currentTimeMillis())
+                / 86400000L);
+        double perDay = Math.max(0, cap - used) * 1000 / left;
+        starText.setText(String.format(Locale.US,
+                "%.2f / %.1f TB (%.0f%%)  •  တနေ့ %.0f GB သုံးလို့ရ  •  %d ရက်ကျန်",
+                used, cap, used * 100 / cap, perDay, left));
+        starBar.setProgress((int) Math.min(1000, used * 1000 / cap));
+    }
+
+    private void starlinkSettings() {
+        SharedPreferences sp = getSharedPreferences("starlink", MODE_PRIVATE);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        EditText dayF = field(String.valueOf(sp.getInt("day", 1)),
+                InputType.TYPE_CLASS_NUMBER);
+        EditText capF = field(String.valueOf(sp.getFloat("capTb", 5f)),
+                InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        box.addView(label("Billing စတဲ့ ရက် (1-28)"));
+        box.addView(dayF);
+        box.addView(label("Cap (TB)"));
+        box.addView(capF);
+        dlg().setTitle("Starlink").setView(box)
+                .setPositiveButton("သိမ်းမယ်", (d, w) -> {
+                    int day = (int) Math.max(1, Math.min(28,
+                            VoucherLogic.parseLong(dayF.getText().toString())));
+                    float cap = 5f;
+                    try { cap = Float.parseFloat(capF.getText().toString()); }
+                    catch (Exception ignored) { }
+                    sp.edit().putInt("day", day).putFloat("capTb", cap)
+                            .putString("cycle", "").apply();
+                    updateStarlinkCard();
+                })
+                .setNegativeButton("မလုပ်တော့", null).show();
+    }
+
     private void shareSalesCsv() {
         StringBuilder sb = new StringBuilder("code,created,price\n");
         SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US);
@@ -6132,7 +6242,7 @@ public class MainActivity extends Activity {
         }
         if (!profile.isEmpty()) {
             for (Pkg p : packages) {
-                if (profile.equals(p.name)) return planSummary(p);
+                if (profile.equals(p.name)) return planSummaryEn(p);
             }
             return profile;
         }
@@ -6147,7 +6257,7 @@ public class MainActivity extends Activity {
                 boolean separate =
                         lastLoginType == VoucherLogic.LOGIN_SEPARATE;
                 List<String[]> lines = EscPosLogic.receiptLines(design,
-                        shopName() + " WiFi", planSummary(lastCreatedPkg),
+                        shopName() + " WiFi", planSummaryEn(lastCreatedPkg),
                         pair[0], separate ? pair[1] : null, wifiName());
                 pages.add(receiptBitmap(
                         lines.toArray(new String[0][]), design));
@@ -6466,18 +6576,21 @@ public class MainActivity extends Activity {
         }
         StringBuilder html = new StringBuilder();
         html.append("<html><head><meta charset='utf-8'><style>")
-                .append("body{font-family:sans-serif;text-align:center}")
+                .append("body{font-family:sans-serif;text-align:center;margin:4px}")
+                .append(".top{font-size:20px;font-weight:bold;margin:4px 0 8px}")
+                .append(".v{zoom:.55;display:inline-block;vertical-align:top;"
+                        + "margin:6px !important}")
                 .append(cardCss).append(shopCss)
                 .append(".plan{color:#444;margin:4px 0}")
                 .append(codeCss).append(credCss)
-                .append("</style></head><body>");
+                .append("</style></head><body><div class='top'>")
+                .append(htmlEscape(shopName())).append(" WiFi</div>");
         if (!lastCreated.isEmpty() && lastCreatedPkg != null) {
             // v3.7 batch cards: shop, plan/price/duration/data, credentials.
             for (String[] pair : lastCreated) {
-                html.append("<div class='v'><div class='shop'>")
-                        .append(htmlEscape(shopName())).append(" WiFi</div>")
+                html.append("<div class='v'>")
                         .append("<div class='plan'>")
-                        .append(htmlEscape(planSummary(lastCreatedPkg)))
+                        .append(htmlEscape(planSummaryEn(lastCreatedPkg)))
                         .append("</div>");
                 if (lastLoginType == VoucherLogic.LOGIN_SEPARATE) {
                     html.append("<div>Username</div><div class='cred'>")
@@ -6494,9 +6607,7 @@ public class MainActivity extends Activity {
             }
         } else {
             for (String code : lastCodes) {
-                html.append("<div class='v'><div class='shop'>")
-                        .append(htmlEscape(shopName()))
-                        .append(" WiFi</div>");
+                html.append("<div class='v'>");
                 String plan = planSummaryForCode(code);
                 if (!plan.isEmpty())
                     html.append("<div class='plan'>")
