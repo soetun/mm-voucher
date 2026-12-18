@@ -316,6 +316,7 @@ public class MainActivity extends Activity {
     private TextView countPlan, countVoucher, countActive;
     private TextView salesToday, salesMonth, salesNote, starText;
     private android.widget.ProgressBar starBar;
+    private TextView pointText;
     private TextView savedRouterName, savedRouterStatus, savedRouterMeta;
     private int activeCount = -1;
     private LinearLayout planList, voucherList, planFormCard, planHead;
@@ -551,6 +552,13 @@ public class MainActivity extends Activity {
         starCard.addView(starBar);
         starCard.setOnClickListener(v -> starlinkSettings());
         updateStarlinkCard();
+
+        pages[0].addView(groupHeader("Point data (Bill ရက်အလိုက် / စုစုပေါင်း)"));
+        LinearLayout pointCard = card(pages[0]);
+        pointText = text("", 12, NAVY, true);
+        pointCard.addView(pointText);
+        pointCard.setOnClickListener(v -> pointsDialog());
+        updatePointCard();
 
         pages[0].addView(groupHeader("အရေအတွက်"));
         LinearLayout countRow = row();
@@ -3248,6 +3256,7 @@ public class MainActivity extends Activity {
                             + parseLong(rows.get(0).get("tx-byte")));
                 }
             } catch (Exception ignored) { }
+            try { trackPoints(client); } catch (Exception ignored) { }
 
             final String fName = name, fModel = model, fSerial = serial,
                     fVersion = version, fTime = time, fTz = timezone,
@@ -5122,6 +5131,112 @@ public class MainActivity extends Activity {
         edit.commit();
         updateSales();
         toast("ပြန်တွက်ပြီးပါပြီ");
+    }
+
+    // ---- Point data: rx+tx of the router port each Point is plugged into ----
+    private List<String[]> loadPoints() {
+        List<String[]> out = new ArrayList<>();
+        String raw = prefs().getString("points", "");
+        for (String p : raw.split(";")) {
+            String[] a = p.split("\\|", 2);
+            if (a.length == 2 && !a[0].isEmpty()) out.add(a);
+        }
+        return out;
+    }
+
+    private void savePoints(List<String[]> list) {
+        StringBuilder sb = new StringBuilder();
+        for (String[] a : list) sb.append(a[0]).append('|').append(a[1]).append(';');
+        prefs().edit().putString("points", sb.toString()).apply();
+    }
+
+    private void trackPoints(MikroTikClient client) throws Exception {
+        for (String[] pt : loadPoints()) {
+            List<Map<String, String>> rows =
+                    query(client, "/interface/print", "?name=" + pt[0]);
+            if (rows.isEmpty()) continue;
+            trackPoint(pt[0], parseLong(rows.get(0).get("rx-byte"))
+                    + parseLong(rows.get(0).get("tx-byte")));
+        }
+        runOnUiThread(this::updatePointCard);
+    }
+
+    /** Start date of the current bill cycle (same billing day as Starlink). */
+    private String billCycleKey() {
+        int day = getSharedPreferences("starlink", MODE_PRIVATE).getInt("day", 1);
+        return new SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                .format(cycleStart(day).getTime());
+    }
+
+    private synchronized void trackPoint(String iface, long current) {
+        SharedPreferences sp = getSharedPreferences("pointdata", MODE_PRIVATE);
+        String month = billCycleKey();
+        long last = sp.getLong(iface + ".last", -1);
+        long delta = last < 0 ? 0 : (current >= last ? current - last : current);
+        long m = month.equals(sp.getString(iface + ".m", "")) ? sp.getLong(iface + ".month", 0) : 0;
+        sp.edit().putString(iface + ".m", month).putLong(iface + ".last", current)
+                .putLong(iface + ".month", m + delta)
+                .putLong(iface + ".all", sp.getLong(iface + ".all", 0) + delta).apply();
+    }
+
+    private void updatePointCard() {
+        if (pointText == null) return;
+        List<String[]> pts = loadPoints();
+        if (pts.isEmpty()) {
+            pointText.setText("Point မထည့်ရသေးပါ  •  နှိပ်ပြီး ထည့်ပါ");
+            return;
+        }
+        SharedPreferences sp = getSharedPreferences("pointdata", MODE_PRIVATE);
+        String month = billCycleKey();
+        StringBuilder sb = new StringBuilder();
+        for (String[] pt : pts) {
+            long m = month.equals(sp.getString(pt[0] + ".m", ""))
+                    ? sp.getLong(pt[0] + ".month", 0) : 0;
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(pt[1]).append(":  ").append(gbText(m)).append("  •  ")
+                    .append(gbText(sp.getLong(pt[0] + ".all", 0)));
+        }
+        pointText.setText(sb.toString());
+    }
+
+    private void pointsDialog() {
+        List<String[]> pts = loadPoints();
+        List<String> items = new ArrayList<>();
+        items.add("➕ Point အသစ် ထည့်မယ်");
+        for (String[] a : pts) items.add("❌ " + a[1] + " (" + a[0] + ")");
+        dlg().setTitle("Point စာရင်း")
+                .setItems(items.toArray(new String[0]), (d, i) -> {
+                    if (i == 0) {
+                        addPoint();
+                    } else {
+                        pts.remove(i - 1);
+                        savePoints(pts);
+                        updatePointCard();
+                    }
+                }).show();
+    }
+
+    private void addPoint() {
+        withClient("Port စာရင်း ယူနေပါတယ်", client -> {
+            List<String> names = new ArrayList<>();
+            for (Map<String, String> r : query(client, "/interface/print"))
+                if (r.getOrDefault("type", "").equals("ether"))
+                    names.add(r.getOrDefault("name", ""));
+            runOnUiThread(() -> dlg().setTitle("Point ကြိုးတပ်ထားတဲ့ port")
+                    .setItems(names.toArray(new String[0]), (d, i) -> {
+                        EditText nameF = field("Point " + (loadPoints().size() + 1),
+                                InputType.TYPE_CLASS_TEXT);
+                        dlg().setTitle("နာမည်").setView(nameF)
+                                .setPositiveButton("သိမ်းမယ်", (d2, w) -> {
+                                    List<String[]> l = loadPoints();
+                                    l.add(new String[]{names.get(i),
+                                            nameF.getText().toString()
+                                                    .replace(";", "").replace("|", "")});
+                                    savePoints(l);
+                                    updatePointCard();
+                                }).setNegativeButton("မလုပ်တော့", null).show();
+                    }).show());
+        });
     }
 
     // ---- Starlink monthly data meter (counts ether1 rx+tx while app polls) ----
