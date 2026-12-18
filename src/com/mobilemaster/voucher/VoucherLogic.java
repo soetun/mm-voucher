@@ -125,6 +125,8 @@ public final class VoucherLogic {
                                Set<String> printed, Set<String> onlineUsers) {
         int[] c = new int[5];
         for (Map<String, String> r : rows) c[status(r, printed, onlineUsers)]++;
+        // "Unused" means never logged in, whether or not it was printed.
+        c[UNUSED] += c[PRINTED];
         return c;
     }
 
@@ -140,8 +142,11 @@ public final class VoucherLogic {
         String q = search == null ? "" : search.trim().toLowerCase(Locale.US);
         List<Map<String, String>> out = new ArrayList<>();
         for (Map<String, String> r : rows) {
-            if (statusFilter != ALL
-                    && status(r, printed, onlineUsers) != statusFilter) continue;
+            if (statusFilter != ALL) {
+                int st = status(r, printed, onlineUsers);
+                if (st != statusFilter
+                        && !(statusFilter == UNUSED && st == PRINTED)) continue;
+            }
             if (planProfile != null && !planProfile.isEmpty()
                     && !planProfile.equals(r.getOrDefault("profile", ""))) continue;
             if (batch != null && !batch.isEmpty()
