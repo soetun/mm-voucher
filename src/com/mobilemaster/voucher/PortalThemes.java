@@ -30,113 +30,146 @@ public final class PortalThemes {
         public final int swatchStart;  // Android preview gradient colours
         public final int swatchEnd;
         final String css;
+        final String loginCss;
 
-        Theme(String name, String sub, int swatchStart, int swatchEnd, String css) {
+        Theme(String name, String sub, int swatchStart, int swatchEnd, String vars) {
             this.name = name;
             this.sub = sub;
             this.swatchStart = swatchStart;
             this.swatchEnd = swatchEnd;
-            this.css = css;
+            this.css = baseCss(vars);
+            this.loginCss = loginCss(vars);
         }
     }
 
     private static String baseCss(String vars) {
+        // Compact (v6.4): every portal file must stay under the
+        // RouterOS 6.x ~4 KiB /file contents limit.
         return ":root{" + vars + "}"
                 + "*{box-sizing:border-box;margin:0;padding:0}"
-                + "body{font-family:'Segoe UI',system-ui,sans-serif;min-height:100vh;"
+                + "body{font-family:system-ui,sans-serif;min-height:100vh;"
                 + "background:var(--bg);color:var(--text);display:flex;"
-                + "align-items:center;justify-content:center;padding:20px}"
+                + "align-items:center;justify-content:center;padding:18px}"
                 + ".card{width:100%;max-width:400px;background:var(--card);"
-                + "border:1px solid var(--line);border-radius:28px;"
-                + "padding:34px 26px 26px;text-align:center;box-shadow:var(--shadow)}"
-                + ".logo{width:84px;height:84px;margin:0 auto 14px;border-radius:26px;"
-                + "background:var(--logo);display:flex;align-items:center;"
-                + "justify-content:center;font-size:42px;box-shadow:var(--shadow)}"
-                + "h1{font-size:34px;letter-spacing:.5px;line-height:1.15;color:var(--title)}"
+                + "border:1px solid var(--line);border-radius:24px;"
+                + "padding:28px 24px 22px;text-align:center}"
+                + ".logo{width:72px;height:72px;margin:0 auto 12px;"
+                + "border-radius:22px;background:var(--logo);display:flex;"
+                + "align-items:center;justify-content:center;font-size:36px}"
+                + "h1{font-size:30px;line-height:1.15;color:var(--title)}"
                 + "h1 span{color:var(--accent)}"
-                + ".mm{font-size:19px;color:var(--muted);margin-top:4px}"
-                + ".wifi{display:inline-block;margin:16px 0 4px;padding:7px 16px;"
-                + "border-radius:999px;background:var(--chip);"
-                + "border:1px solid var(--line);color:var(--accent);font-size:15px}"
-                + ".hint{color:var(--muted);font-size:16px;margin:14px 0 18px;line-height:1.6}"
-                + "input{width:100%;margin-top:22px;padding:17px;border-radius:16px;"
-                + "border:2px solid var(--line);background:var(--input);color:var(--inputText);"
-                + "font-size:24px;font-weight:700;text-align:center;letter-spacing:4px;"
+                + ".mm{font-size:17px;color:var(--muted);margin-top:4px}"
+                + ".wifi,.online{display:inline-block;margin:14px 0 4px;"
+                + "padding:6px 14px;border-radius:999px;background:var(--chip);"
+                + "border:1px solid var(--line);color:var(--accent);font-size:14px}"
+                + ".online{font-weight:700}"
+                + ".hint{color:var(--muted);font-size:15px;margin:12px 0 16px;"
+                + "line-height:1.6}"
+                + "input{width:100%;margin-top:20px;padding:16px;"
+                + "border-radius:14px;border:2px solid var(--line);"
+                + "background:var(--input);color:var(--inputText);font-size:23px;"
+                + "font-weight:700;text-align:center;letter-spacing:4px;"
                 + "outline:none;text-transform:uppercase}"
                 + "input:focus{border-color:var(--accent)}"
-                + ".btn{display:block;width:100%;margin-top:16px;padding:17px;border:0;"
-                + "border-radius:16px;background:var(--btn);color:var(--btnText);"
-                + "font-size:21px;font-weight:800;cursor:pointer;text-decoration:none;"
-                + "box-shadow:var(--shadow)}"
-                + ".btn:active{transform:scale(.98)}"
-                + ".err{background:rgba(239,68,68,.15);border:1px solid rgba(248,113,113,.6);"
-                + "color:var(--err);border-radius:14px;padding:12px;margin-top:18px;"
-                + "font-size:16px}"
-                + ".info{margin-top:20px;text-align:left}"
-                + ".row{display:flex;justify-content:space-between;gap:16px;"
-                + "padding:13px 2px;border-bottom:1px solid var(--line);font-size:16px}"
+                + ".btn{display:block;width:100%;margin-top:14px;padding:16px;"
+                + "border:0;border-radius:14px;background:var(--btn);"
+                + "color:var(--btnText);font-size:20px;font-weight:800;"
+                + "cursor:pointer;text-decoration:none}"
+                + ".btn2{display:block;width:100%;margin-top:10px;padding:14px;"
+                + "border:1px solid var(--line);border-radius:14px;"
+                + "background:transparent;color:var(--accent);font-size:17px;"
+                + "font-weight:700;text-decoration:none}"
+                + ".err{background:rgba(239,68,68,.15);"
+                + "border:1px solid rgba(248,113,113,.6);color:var(--err);"
+                + "border-radius:12px;padding:12px;margin-top:16px;font-size:15px}"
+                + ".info{margin-top:18px;text-align:left}"
+                + ".row{display:flex;justify-content:space-between;gap:14px;"
+                + "padding:11px 2px;border-bottom:1px solid var(--line);"
+                + "font-size:15px}"
                 + ".row:last-child{border-bottom:0}"
                 + ".row span{color:var(--muted)}"
                 + ".row b{color:var(--title);text-align:right;word-break:break-all}"
-                + ".online{display:inline-block;margin-top:14px;padding:7px 16px;"
-                + "border-radius:999px;background:var(--chip);"
-                + "border:1px solid var(--line);color:var(--accent);"
-                + "font-size:15px;font-weight:700}"
-                + ".btn2{display:block;width:100%;margin-top:12px;padding:15px;"
-                + "border:1px solid var(--line);border-radius:16px;"
-                + "background:transparent;color:var(--accent);font-size:18px;"
-                + "font-weight:700;text-decoration:none}"
-                + ".foot{margin-top:22px;padding-top:16px;border-top:1px solid var(--line);"
-                + "color:var(--muted);font-size:14.5px;line-height:1.9}"
-                + ".body{font-size:18px;line-height:2;color:var(--muted);margin-top:10px}";
+                + ".foot{margin-top:20px;padding-top:14px;"
+                + "border-top:1px solid var(--line);color:var(--muted);"
+                + "font-size:14px;line-height:1.8}"
+                + ".body{font-size:17px;line-height:1.9;color:var(--muted);"
+                + "margin-top:8px}";
+    }
+
+    /** Minimal login-only CSS (v6.4): keeps login.html under the
+     *  RouterOS 6.x ~4 KiB /file contents limit (MD5 JS alone is
+     *  ~2.2 KB). Only shop name + code field + button are shown. */
+    private static String loginCss(String vars) {
+        return ":root{" + vars + "}"
+                + "*{box-sizing:border-box;margin:0;padding:0}"
+                + "body{font-family:system-ui,sans-serif;min-height:100vh;"
+                + "background:var(--bg);color:var(--text);display:flex;"
+                + "align-items:center;justify-content:center;padding:20px}"
+                + ".card{width:100%;max-width:400px;background:var(--card);"
+                + "border:1px solid var(--line);border-radius:24px;"
+                + "padding:30px 24px;text-align:center;}"
+                + "h1{font-size:30px;line-height:1.2;color:var(--title)}"
+                + "input{width:100%;margin-top:22px;padding:16px;border-radius:14px;"
+                + "border:2px solid var(--line);background:var(--input);"
+                + "color:var(--inputText);font-size:23px;font-weight:700;"
+                + "text-align:center;letter-spacing:4px;outline:none;"
+                + "text-transform:uppercase}"
+                + "input:focus{border-color:var(--accent)}"
+                + ".btn{display:block;width:100%;margin-top:16px;padding:16px;"
+                + "border:0;border-radius:14px;background:var(--btn);"
+                + "color:var(--btnText);font-size:20px;font-weight:800;"
+                + "cursor:pointer;}"
+                + ".err{background:rgba(239,68,68,.15);"
+                + "border:1px solid rgba(248,113,113,.6);color:var(--err);"
+                + "border-radius:12px;padding:12px;margin-top:18px;font-size:15px}";
     }
 
     public static final Theme[] THEMES = {
             new Theme("အပြာ-အစိမ်း", "Mobile Master မူရင်း ပုံစံ",
                     0xFF123A6D, 0xFF0D9488,
-                    baseCss("--bg:linear-gradient(160deg,#0b1e3a 0%,#123a6d 45%,#0e7490 100%);"
+                    "--bg:linear-gradient(160deg,#0b1e3a 0%,#123a6d 45%,#0e7490 100%);"
                             + "--card:rgba(255,255,255,.08);--line:rgba(255,255,255,.25);"
                             + "--text:#ffffff;--title:#ffffff;--muted:#bfdbfe;"
                             + "--accent:#5eead4;--chip:rgba(94,234,212,.16);"
                             + "--logo:linear-gradient(145deg,#38bdf8,#2563eb 55%,#0d9488);"
                             + "--input:rgba(255,255,255,.95);--inputText:#0f2340;"
                             + "--btn:linear-gradient(90deg,#2563eb,#0d9488);--btnText:#ffffff;"
-                            + "--err:#fecaca;--shadow:0 18px 44px rgba(0,0,0,.40)")),
+                            + "--err:#fecaca;"),
             new Theme("အဖြူ-အပြာ သန့်ရှင်း", "ဖြူသန့်ပြီး ဖတ်ရလွယ်တဲ့ ပုံစံ",
                     0xFFFFFFFF, 0xFF2563EB,
-                    baseCss("--bg:linear-gradient(160deg,#eff6ff 0%,#dbeafe 55%,#ffffff 100%);"
+                    "--bg:linear-gradient(160deg,#eff6ff 0%,#dbeafe 55%,#ffffff 100%);"
                             + "--card:#ffffff;--line:#bfdbfe;"
                             + "--text:#0f2340;--title:#0f2340;--muted:#475569;"
                             + "--accent:#2563eb;--chip:#eff6ff;"
                             + "--logo:linear-gradient(145deg,#60a5fa,#2563eb);"
                             + "--input:#f8fafc;--inputText:#0f2340;"
                             + "--btn:linear-gradient(90deg,#2563eb,#0ea5e9);--btnText:#ffffff;"
-                            + "--err:#b91c1c;--shadow:0 18px 44px rgba(37,99,235,.18)")),
+                            + "--err:#b91c1c;"),
             new Theme("ခရမ်း-ပန်းရောင်", "ခေတ်မီ အရောင်တောက် ပုံစံ",
                     0xFF7C3AED, 0xFFEC4899,
-                    baseCss("--bg:linear-gradient(160deg,#2e1065 0%,#7c3aed 50%,#db2777 100%);"
+                    "--bg:linear-gradient(160deg,#2e1065 0%,#7c3aed 50%,#db2777 100%);"
                             + "--card:rgba(255,255,255,.10);--line:rgba(255,255,255,.28);"
                             + "--text:#ffffff;--title:#ffffff;--muted:#f5d0fe;"
                             + "--accent:#f9a8d4;--chip:rgba(249,168,212,.18);"
                             + "--logo:linear-gradient(145deg,#a78bfa,#ec4899);"
                             + "--input:rgba(255,255,255,.95);--inputText:#3b0764;"
                             + "--btn:linear-gradient(90deg,#7c3aed,#ec4899);--btnText:#ffffff;"
-                            + "--err:#fecaca;--shadow:0 18px 44px rgba(76,29,149,.45)")),
+                            + "--err:#fecaca;"),
             new Theme("အနက်-ရွှေ", "အဆင့်မြင့် premium ပုံစံ",
                     0xFF111111, 0xFFB45309,
-                    baseCss("--bg:linear-gradient(160deg,#050505 0%,#171717 55%,#292524 100%);"
+                    "--bg:linear-gradient(160deg,#050505 0%,#171717 55%,#292524 100%);"
                             + "--card:rgba(255,255,255,.05);--line:rgba(245,197,66,.35);"
                             + "--text:#fafaf9;--title:#fafaf9;--muted:#d6d3d1;"
                             + "--accent:#f5c542;--chip:rgba(245,197,66,.12);"
                             + "--logo:linear-gradient(145deg,#f5c542,#b45309);"
                             + "--input:rgba(255,255,255,.95);--inputText:#1c1917;"
                             + "--btn:linear-gradient(90deg,#d97706,#f5c542);--btnText:#1c1917;"
-                            + "--err:#fecaca;--shadow:0 18px 44px rgba(0,0,0,.55)")),
+                            + "--err:#fecaca;"),
     };
 
 
     /** Marker written into every login page; used to verify upload. */
-    public static final String MARKER = "Mobile Master Portal v6.2";
+    public static final String MARKER = "Mobile Master Portal v6.4";
 
     /**
      * Inline MD5 (RFC 1321), byte-string semantics (charCode & 0xff) so
@@ -206,8 +239,12 @@ public final class PortalThemes {
         if (profiles != null) {
             for (Map<String, String> r : profiles) {
                 if (r == null) continue;
+                // html-directory-override (6.34+) wins when set.
+                String override = r.get("html-directory-override");
                 byProfile.put(r.getOrDefault("name", ""),
-                        normalizeDir(r.get("html-directory")));
+                        normalizeDir(override != null
+                                && !override.trim().isEmpty()
+                                ? override : r.get("html-directory")));
             }
         }
         Set<String> dirs = new LinkedHashSet<>();
@@ -411,7 +448,8 @@ public final class PortalThemes {
         String open = "<!DOCTYPE html><html lang=\"my\"><head><meta charset=\"utf-8\">"
                 + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
                 + "<title>" + esc(title) + " — " + esc(shopDisplay(shop)) + "</title>"
-                + extra + "<style>" + t.css + "</style></head><body>"
+                + extra + "<style>" + (minimal ? t.loginCss : t.css)
+                + "</style></head><body>"
                 + "<div class=\"card\">";
         if (minimal) {
             return open + "<h1>" + esc(shopDisplay(shop)) + "</h1>";
@@ -456,7 +494,10 @@ public final class PortalThemes {
                 + "<input type=\"hidden\" name=\"password\">"
                 + "<button class=\"btn\" type=\"submit\">🚀 Internet သုံးမယ်</button>"
                 + "</form>"
-                + "<script>" + MD5_JS
+                // MD5 in its own md5.js (uploaded alongside, v6.4):
+                // inlining it pushed login.html past the RouterOS 6.x
+                // ~4 KiB /file contents limit.
+                + "<script src=\"md5.js\"></script><script>"
                 + "function doLogin(){"
                 // Trim/remove whitespace AND uppercase before the code
                 // is used as username, PAP password or CHAP MD5 input,
@@ -467,8 +508,8 @@ public final class PortalThemes {
                 + "document.getElementById('code').focus();return false;}"
                 + "document.login.username.value=c;"
                 + "$(if chap-id)"
-                + "document.login.password.value="
-                + "hexMD5('$(chap-id)'+c+'$(chap-challenge)');"
+                + "document.login.password.value=(typeof hexMD5==='function')"
+                + "?hexMD5('$(chap-id)'+c+'$(chap-challenge)'):c;"
                 + "$(else)"
                 + "document.login.password.value=c;"
                 + "$(endif)"
@@ -507,17 +548,39 @@ public final class PortalThemes {
      */
     public static String statusHtml(int themeIdx, String shop, String wifi) {
         Theme t = THEMES[clampTheme(themeIdx)];
-        return head(t, "Code အချက်အလက်", shop, wifi,
-                        "<meta http-equiv=\"refresh\" content=\"30\">")
+        // Compact head (login CSS + rows only) so status.html also
+        // stays under the RouterOS 6.x ~4 KiB file limit (v6.4).
+        return "<!DOCTYPE html><html lang=\"my\"><head>"
+                + "<meta charset=\"utf-8\">"
+                + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+                + "<meta http-equiv=\"refresh\" content=\"30\">"
+                + "<title>Code အချက်အလက် — " + esc(shopDisplay(shop)) + "</title>"
+                + "<style>" + t.loginCss
+                + ".online{display:inline-block;margin-top:14px;padding:6px 14px;"
+                + "border-radius:999px;background:var(--chip);"
+                + "border:1px solid var(--line);color:var(--accent);"
+                + "font-size:14px;font-weight:700}"
+                + ".info{margin-top:16px;text-align:left}"
+                + ".row{display:flex;justify-content:space-between;gap:14px;"
+                + "padding:11px 2px;border-bottom:1px solid var(--line);"
+                + "font-size:15px}"
+                + ".row:last-child{border-bottom:0}"
+                + ".row span{color:var(--muted)}"
+                + ".row b{color:var(--title);text-align:right;word-break:break-all}"
+                + ".btn2{display:block;width:100%;margin-top:10px;padding:14px;"
+                + "border:1px solid var(--line);border-radius:14px;"
+                + "color:var(--accent);font-size:17px;font-weight:700;"
+                + "text-decoration:none}</style></head><body>"
+                + "<div class=\"card\"><h1>" + esc(shopDisplay(shop)) + "</h1>"
                 + "<div class=\"online\">● ချိတ်ဆက်ပြီး</div>"
                 + "<div class=\"info\">"
                 + row("ဘောက်ချာ Code", "$(username)")
-                + row("သုံးထားချိန်", "$(uptime)")
+                + row("သုံးချိန်", "$(uptime)")
                 + "$(if session-time-left)"
                 + row("ကျန်ချိန်", "$(session-time-left)")
                 + "$(endif)"
-                + row("Download သုံးထားတာ", "$(bytes-out-nice)")
-                + row("Upload သုံးထားတာ", "$(bytes-in-nice)")
+                + row("Download", "$(bytes-out-nice)")
+                + row("Upload", "$(bytes-in-nice)")
                 + "$(if remain-bytes-total)"
                 + row("ကျန် Data",
                         "<span id=\"remain\" data-bytes=\"$(remain-bytes-total)\">"
@@ -533,7 +596,7 @@ public final class PortalThemes {
                 + "if(isNaN(n))return;var u=['B','KB','MB','GB','TB'],i=0;"
                 + "while(n>=1024&&i<u.length-1){n/=1024;i++;}"
                 + "e.textContent=(i==0?n:Math.round(n*100)/100)+' '+u[i];})();</script>"
-                + foot(shop);
+                + closePage();
     }
 
     /** All hotspot pages for one theme, ready to upload. */
@@ -543,6 +606,7 @@ public final class PortalThemes {
         // pages deliberately show no plan names or prices anywhere.
         Map<String, String> files = new LinkedHashMap<>();
         files.put("login.html", loginHtml(themeIdx, shop, wifi, plans));
+        files.put("md5.js", MD5_JS);
         files.put("alogin.html", simpleHtml(themeIdx, "ချိတ်ဆက်ပြီးပါပြီ ✓",
                 "Code မှန်ပါတယ်။ Internet သုံးလို့ရပါပြီ။<br><br>"
                         + "<a class=\"btn\" href=\"$(link-status)\">"
@@ -593,6 +657,7 @@ public final class PortalThemes {
                 .replace("$(link-login-only)", "#")
                 .replace("$(link-orig)", "")
                 .replace("hexMD5('$(chap-id)'+c+'$(chap-challenge)')", "c")
+                .replace("<script src=\"md5.js\"></script>", "")
                 .replace("$(if chap-id)", "")
                 .replace("$(else)", "")
                 .replace("$(endif)", "")

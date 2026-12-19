@@ -526,7 +526,8 @@ public final class VoucherLogic {
                                              double upMbps) {
         return new String[]{"/queue/simple/set",
                 "=.id=" + id,
-                "=max-limit=" + PlanLogic.rateLimit(downMbps, upMbps)};
+                "=max-limit=" + PlanLogic.rateLimit(downMbps, upMbps),
+                "=disabled=no"};
     }
 
     /** Human data size for customer/voucher cards. */

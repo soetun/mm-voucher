@@ -129,18 +129,15 @@ public final class PlanLogic {
 
     /** Mbps -> RouterOS rate-limit rx/tx. Decimal speeds use k to stay valid. */
     public static String rateLimit(double mbps) {
-        String one;
-        if (mbps == Math.floor(mbps) && mbps >= 1) {
-            one = ((long) mbps) + "M";
-        } else {
-            one = Math.round(mbps * 1000.0) + "k";
-        }
+        String one = rateOne(mbps);
         return one + "/" + one;
     }
 
     private static String rateOne(double mbps) {
+        if (mbps <= 0) return "0"; // one-sided 0 = unlimited (queue)
         if (mbps == Math.floor(mbps) && mbps >= 1) return ((long) mbps) + "M";
-        return Math.round(mbps * 1000.0) + "k";
+        // Never emit 0k (= unlimited) for a tiny positive speed.
+        return Math.max(1, Math.round(mbps * 1000.0)) + "k";
     }
 
     /**

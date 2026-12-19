@@ -192,12 +192,12 @@ public class UnitTest {
         for (int i = 0; i < 4; i++) {
             java.util.Map<String,String> f = PortalThemes.files(i,
                     "Mobile Master", "Mobile Master WiFi", portalPlans);
-            if (f.size() != 5) throw new AssertionError("theme files "+f.keySet());
+            if (f.size() != 6) throw new AssertionError("theme files "+f.keySet()); // +md5.js v6.4
             String login = f.get("login.html");
             logins.add(login);
             for (String need : new String[]{"$(link-login-only)", "$(link-orig)",
                     "$(chap-id)", "$(chap-challenge)", "$(if error)", "$(error)",
-                    "hexMD5", "function hexMD5", "Mobile", "Master",
+                    "hexMD5", "md5.js", "Mobile", "Master",
                     "Internet သုံးမယ်"})
                 if (!login.contains(need))
                     throw new AssertionError("theme "+i+" login missing "+need);
@@ -238,7 +238,7 @@ public class UnitTest {
             if (textInputs != 1)
                 throw new AssertionError("theme "+i+" visible inputs "+textInputs);
             for (String bad : new String[]{"placeholder=\"Username\"",
-                    "placeholder=\"Password\"", "md5.js",
+                    "placeholder=\"Password\"",
                     "Please log in to use the internet"})
                 if (login.contains(bad))
                     throw new AssertionError("theme "+i+" must not contain "+bad);
@@ -344,10 +344,10 @@ public class UnitTest {
             }
             String status = f.get("status.html");
             for (String need : new String[]{"ဘောက်ချာ Code", "$(username)",
-                    "ချိတ်ဆက်ပြီး", "သုံးထားချိန်", "$(uptime)",
+                    "ချိတ်ဆက်ပြီး", "သုံးချိန်", "$(uptime)",
                     "$(if session-time-left)", "ကျန်ချိန်", "$(session-time-left)",
-                    "Download သုံးထားတာ", "$(bytes-out-nice)",
-                    "Upload သုံးထားတာ", "$(bytes-in-nice)",
+                    "Download", "$(bytes-out-nice)",
+                    "Upload", "$(bytes-in-nice)",
                     "$(if remain-bytes-total)", "ကျန် Data",
                     "$(remain-bytes-total)", "$(if ip)", "$(ip)",
                     "$(if mac)", "$(mac)", "$(link-logout)", "$(link-orig)",
@@ -887,6 +887,48 @@ public class UnitTest {
                 || MikroTikClient.MAX_ROWS != 20_000)
             throw new AssertionError("client caps");
         System.out.println("v6.2 discovery verdict OK");
+        // v6.4: binary-API booleans true/false normalize to yes/no
+        if (!"yes".equals(MikroTikClient.normalizeBool("disabled", "true"))
+                || !"no".equals(MikroTikClient.normalizeBool("dynamic", "false"))
+                || !"yes".equals(MikroTikClient.normalizeBool("active", "yes"))
+                || !"true".equals(MikroTikClient.normalizeBool("name", "true")))
+            throw new AssertionError("v6.4 boolean normalize");
+        // v6.4: tiny positive speed never becomes 0k (unlimited)
+        if (!PlanLogic.rateLimit(0.0001).equals("1k/1k")
+                || !PlanLogic.rateLimit(5, 0).equals("0/5M"))
+            throw new AssertionError("v6.4 rate clamp " + PlanLogic.rateLimit(0.0001));
+        // v6.4: login.html fits RouterOS 6.x ~4KiB file-contents limit
+        for (int t = 0; t < PortalThemes.THEMES.length; t++) {
+            String login = PortalThemes.loginHtml(t, "Mobile Master",
+                    "Mobile Master WiFi", null);
+            int bytes = PortalThemes.utf8ByteLength(login);
+            if (bytes >= 4096)
+                throw new AssertionError("v6.4 login.html too big theme "
+                        + t + ": " + bytes);
+            if (!login.contains(PortalThemes.MARKER)
+                    || !login.contains("md5.js"))
+                throw new AssertionError("v6.4 login marker/md5 theme " + t);
+            java.util.Map<String, String> pf = PortalThemes.files(t,
+                    "Mobile Master", "Mobile Master WiFi", null);
+            for (java.util.Map.Entry<String, String> e : pf.entrySet())
+                if (PortalThemes.utf8ByteLength(e.getValue()) >= 4096)
+                    throw new AssertionError("v6.4 portal file too big "
+                            + e.getKey() + " theme " + t);
+            if (!pf.getOrDefault("md5.js", "").contains("function hexMD5"))
+                throw new AssertionError("v6.4 md5.js missing theme " + t);
+        }
+        // v6.4: html-directory-override wins over html-directory
+        java.util.Map<String, String> srv = new java.util.HashMap<>();
+        srv.put("name", "hotspot1"); srv.put("profile", "hsprof1");
+        srv.put("disabled", "no");
+        java.util.Map<String, String> prof = new java.util.HashMap<>();
+        prof.put("name", "hsprof1"); prof.put("html-directory", "hotspot");
+        prof.put("html-directory-override", "flash/custom");
+        java.util.List<String> dirs = PortalThemes.htmlDirectories(
+                java.util.Arrays.asList(srv), java.util.Arrays.asList(prof));
+        if (!dirs.equals(java.util.Arrays.asList("flash/custom")))
+            throw new AssertionError("v6.4 html override " + dirs);
+        System.out.println("v6.4 boolean/rate/portal-size OK");
         System.out.println("UNIT TESTS PASS");
     }
 }

@@ -143,6 +143,24 @@ public class MikroTikClient {
         }
     }
 
+    /** RouterOS binary API returns booleans as true/false, while the
+     *  app (like the CLI) compares yes/no. Normalize known boolean
+     *  keys at parse time (v6.4) so every comparison site is correct. */
+    private static final java.util.Set<String> BOOLEAN_KEYS =
+            new java.util.HashSet<>(java.util.Arrays.asList(
+                    "disabled", "dynamic", "active", "running", "invalid",
+                    "authorized", "bypassed", "default-forwarding",
+                    "client-isolation", "allow-remote-requests",
+                    "add-mac-cookie", "transparent-proxy", "advertise",
+                    "ddns-enabled", "use-peer-dns", "use-peer-ntp"));
+
+    static String normalizeBool(String key, String value) {
+        if (value == null || !BOOLEAN_KEYS.contains(key)) return value;
+        if ("true".equals(value)) return "yes";
+        if ("false".equals(value)) return "no";
+        return value;
+    }
+
     private Map<String, String> parseAttrs(List<String> sentence) {
         Map<String, String> attrs = new LinkedHashMap<>();
         for (int i = 1; i < sentence.size(); i++) {
@@ -150,7 +168,8 @@ public class MikroTikClient {
             if (w.startsWith("=")) {
                 int eq = w.indexOf('=', 1);
                 if (eq > 0) {
-                    attrs.put(w.substring(1, eq), w.substring(eq + 1));
+                    String key = w.substring(1, eq);
+                    attrs.put(key, normalizeBool(key, w.substring(eq + 1)));
                 } else {
                     attrs.put(w.substring(1), "");
                 }
