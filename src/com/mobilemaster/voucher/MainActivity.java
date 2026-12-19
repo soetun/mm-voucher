@@ -186,14 +186,14 @@ public class MainActivity extends Activity {
             TextView title = d.findViewById(android.R.id.title);
             if (title != null) {
                 title.setTextColor(NAVY);
-                title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+                title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
                 title.setTypeface(Typeface.DEFAULT_BOLD);
                 title.setLineSpacing(0, 1.15f);
             }
             TextView msg = d.findViewById(android.R.id.message);
             if (msg != null) {
                 msg.setTextColor(TEXT);
-                msg.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+                msg.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
                 msg.setLineSpacing(0, 1.25f);
             }
             int[] ids = {AlertDialog.BUTTON_POSITIVE,
@@ -201,12 +201,12 @@ public class MainActivity extends Activity {
             for (int id : ids) {
                 Button b = d.getButton(id);
                 if (b == null) continue;
-                b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+                b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
                 b.setAllCaps(false);
                 b.setTypeface(Typeface.DEFAULT_BOLD);
                 b.setTextColor(id == AlertDialog.BUTTON_POSITIVE
                         ? BLUE : MUTED);
-                b.setMinHeight(dp(44));
+                b.setMinHeight(dp(48));
             }
             // Item-list dialogs (voucher/customer actions): compact rows.
             View decor = d.getWindow() == null ? null
@@ -223,9 +223,9 @@ public class MainActivity extends Activity {
                 if (child instanceof TextView) {
                     TextView t = (TextView) child;
                     t.setTextColor(TEXT);
-                    t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-                    t.setPadding(dp(20), dp(12), dp(20), dp(12));
-                    t.setMinHeight(dp(48));
+                    t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+                    t.setPadding(dp(20), dp(13), dp(20), dp(13));
+                    t.setMinHeight(dp(52));
                 }
             }
         }
@@ -306,7 +306,7 @@ public class MainActivity extends Activity {
             @Override public View getView(int pos, View convert, ViewGroup parent) {
                 TextView t = (TextView) super.getView(pos, convert, parent);
                 t.setTextColor(TEXT);
-                t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+                t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
                 t.setPadding(dp(2), dp(4), dp(2), dp(4));
                 return t;
             }
@@ -315,7 +315,8 @@ public class MainActivity extends Activity {
                 TextView t = (TextView) super.getDropDownView(pos, convert, parent);
                 t.setTextColor(TEXT);
                 t.setBackgroundColor(CARD);
-                t.setPadding(dp(10), dp(8), dp(10), dp(8));
+                t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+                t.setPadding(dp(10), dp(10), dp(10), dp(10));
                 return t;
             }
         };
@@ -446,7 +447,7 @@ public class MainActivity extends Activity {
     private Button[] navButtons;
     private TextView infoName, infoStatus, infoModel, infoSerial, infoVersion,
             infoRouterIp, infoTime, infoTimezone, infoWan, infoHotspot,
-            infoCpuText, infoRamText, infoDown, infoUp;
+            infoCpuText, infoRamText, infoDown, infoUp, infoUptime;
     private ProgressBar cpuBar, ramBar;
     private LinearLayout foundList;
     private TextView wifiStatus, homeLog;
@@ -485,7 +486,7 @@ public class MainActivity extends Activity {
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(dp(14), dp(10), dp(14), dp(4));
+        top.setPadding(dp(14), dp(8), dp(14), dp(2));
         TextView appTitle = text("Mobile Master", 17, NAVY, true);
         appTitle.setLayoutParams(new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -493,8 +494,8 @@ public class MainActivity extends Activity {
         TextView ver = text("", 12, MUTED, false);
         top.addView(ver);
         Button topRefresh = outlineButton("⟳", BLUE);
-        topRefresh.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
-        topRefresh.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
+        topRefresh.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
+        topRefresh.setLayoutParams(new LinearLayout.LayoutParams(dp(46), dp(46)));
         topRefresh.setOnClickListener(v -> {
             if (currentPage == 0) fetchRouterInfo();
             else if (currentPage == 1) fetchPlansFromRouter();
@@ -511,7 +512,7 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(14), dp(6), dp(14), dp(14));
+        root.setPadding(dp(14), dp(4), dp(14), dp(10));
         scroll.addView(root);
         shell.addView(scroll);
 
@@ -522,124 +523,64 @@ public class MainActivity extends Activity {
             root.addView(pages[i]);
         }
 
-        // ================= Page 1: Router =================
-        // Saved-router gradient card (like reference video, Mobile Master
-        // branding, real Local status only — no fake Remote/Cloud).
+        // ================= Page 1: Router (one-screen dashboard) ====
+        // v6.5: everything fits ONE screen, no scrolling on a typical
+        // phone. Status card, counts, 2-column info grid, Starlink/
+        // Point summary, sales line, create button. Serial/timezone/
+        // uptime live in the "အသေးစိတ်" dialog (still reachable).
         LinearLayout savedCard = new LinearLayout(this);
         savedCard.setOrientation(LinearLayout.VERTICAL);
-        savedCard.setPadding(dp(12), dp(12), dp(12), dp(12));
+        savedCard.setPadding(dp(12), dp(10), dp(12), dp(10));
         GradientDrawable savedBg = new GradientDrawable();
         savedBg.setOrientation(GradientDrawable.Orientation.TL_BR);
         savedBg.setColors(new int[]{Color.rgb(30, 27, 75),
                 Color.rgb(55, 48, 163)});
         savedBg.setCornerRadius(dp(14));
         savedCard.setBackground(savedBg);
-        
+
         LinearLayout savedTop = row();
-        TextView savedIcon = text("◉", 16, Color.WHITE, true);
+        savedTop.setGravity(Gravity.CENTER_VERTICAL);
+        TextView savedIcon = text("◉", 15, Color.WHITE, true);
         savedIcon.setGravity(Gravity.CENTER);
         GradientDrawable savedIconBg = new GradientDrawable();
         savedIconBg.setColor(Color.argb(55, 255, 255, 255));
         savedIconBg.setCornerRadius(dp(28));
         savedIcon.setBackground(savedIconBg);
-        savedIcon.setLayoutParams(new LinearLayout.LayoutParams(dp(36), dp(36)));
+        savedIcon.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
         savedTop.addView(savedIcon);
         LinearLayout savedCol = column();
-        savedCol.setPadding(dp(14), 0, 0, 0);
-        savedRouterName = text("Mobile Master Router", 14, Color.WHITE, true);
+        savedCol.setPadding(dp(12), 0, 0, 0);
+        savedRouterName = text("Mobile Master Router", 15, Color.WHITE, true);
+        savedRouterName.setSingleLine(true);
+        savedRouterName.setEllipsize(android.text.TextUtils.TruncateAt.END);
         savedCol.addView(savedRouterName);
-        savedRouterStatus = text("○ Local မချိတ်ရသေးပါ", 11,
-                Color.WHITE, true);
+        LinearLayout statusRow = row();
+        savedRouterStatus = text("○ Local မချိတ်ရသေးပါ", 12, Color.WHITE, true);
         GradientDrawable statusPill = new GradientDrawable();
         statusPill.setColor(Color.argb(55, 255, 255, 255));
         statusPill.setCornerRadius(dp(20));
         savedRouterStatus.setBackground(statusPill);
         savedRouterStatus.setPadding(dp(8), dp(1), dp(8), dp(1));
-        savedRouterStatus.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT));
-        savedCol.addView(savedRouterStatus);
+        statusRow.addView(savedRouterStatus);
+        infoStatus = text("", 12, Color.rgb(165, 243, 252), true);
+        infoStatus.setPadding(dp(8), 0, 0, 0);
+        statusRow.addView(infoStatus);
+        savedCol.addView(statusRow);
         savedRouterMeta = text("Local IP: "
-                + prefs().getString("ip", "10.10.10.1"), 11,
+                + prefs().getString("ip", "10.10.10.1"), 12,
                 Color.rgb(210, 230, 255), false);
-        savedCol.addView(savedRouterMeta);
+        savedRouterMeta.setSingleLine(true);
+        savedRouterMeta.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        savedRouterMeta.setPadding(dp(10), 0, 0, 0);
+        statusRow.addView(savedRouterMeta);
         savedTop.addView(savedCol);
         savedCard.addView(savedTop);
         savedCard.setClickable(true);
         savedCard.setOnClickListener(v -> routerConnectSheet());
         pages[0].addView(savedCard);
-        pages[0].addView(groupHeader("Router အချက်အလက်"));
-        LinearLayout routerCard = card(pages[0]);
-        routerCard.setPadding(dp(12), dp(4), dp(12), dp(6));
-        infoName = text("Router", 15, NAVY, true);
-        infoStatus = text("○ မချိတ်ရသေးပါ", 12, MUTED, true);
-        infoModel = infoRow(routerCard, "Router Model");
-        infoSerial = infoRow(routerCard, "စီရီးနံပါတ်");
-        infoVersion = infoRow(routerCard, "RouterOS Version");
-        infoRouterIp = infoRow(routerCard, "Router IP");
-        infoTime = infoRow(routerCard, "Router Time");
-        infoTimezone = infoRow(routerCard, "Time Zone");
-        infoWan = infoRow(routerCard, "WAN IP (ether1)");
-        infoHotspot = infoRow(routerCard, "Hotspot IP");
+        infoName = text("Router", 15, NAVY, true); // detached, dialog use
 
-        routerCard.addView(spacer(4));
-        LinearLayout statRow = row();
-        LinearLayout cpuCol = column();
-        cpuCol.addView(text("CPU", 12, NAVY, true));
-        cpuBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        cpuBar.setMax(100);
-        cpuCol.addView(cpuBar);
-        infoCpuText = text("--", 12, BLUE, true);
-        cpuCol.addView(infoCpuText);
-        LinearLayout ramCol = column();
-        ramCol.addView(text("RAM", 12, NAVY, true));
-        ramBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        ramBar.setMax(100);
-        ramCol.addView(ramBar);
-        infoRamText = text("--", 12, BLUE, true);
-        ramCol.addView(infoRamText);
-        statRow.addView(cpuCol);
-        statRow.addView(gap());
-        statRow.addView(ramCol);
-        routerCard.addView(statRow);
-
-        routerCard.addView(spacer(2));
-        LinearLayout trafficRow = row();
-        LinearLayout downCol = column();
-        downCol.addView(text("↓ Router ဝင် data", 12, NAVY, true));
-        infoDown = text("--", 12, MUTED, true);
-        downCol.addView(infoDown);
-        LinearLayout upCol = column();
-        upCol.addView(text("↑ Router ထွက် data", 12, NAVY, true));
-        infoUp = text("--", 12, MUTED, true);
-        upCol.addView(infoUp);
-        trafficRow.addView(downCol);
-        trafficRow.addView(gap());
-        trafficRow.addView(upCol);
-        routerCard.addView(trafficRow);
-
-        pages[0].addView(groupHeader("Starlink data (တလ)"));
-        LinearLayout starCard = card(pages[0]);
-        starText = text("", 12, NAVY, true);
-        starBar = new android.widget.ProgressBar(this, null,
-                android.R.attr.progressBarStyleHorizontal);
-        starBar.setMax(1000);
-        starCard.addView(starText);
-        starCard.addView(starBar);
-        starCard.setOnClickListener(v -> starlinkSettings());
-        updateStarlinkCard();
-
-        pages[0].addView(groupHeader("Point data (Bill ရက်အလိုက် / စုစုပေါင်း)"));
-        LinearLayout pointCard = card(pages[0]);
-        pointText = text("", 12, NAVY, true);
-        pointCard.addView(pointText);
-        pointCard.setOnClickListener(v -> pointsDialog());
-        updatePointCard();
-        Button dailyBtn = outlineButton("ရက်စွဲအလိုက် သုံးစွဲမှု ကြည့်မယ်", BLUE);
-        dailyBtn.setOnClickListener(v -> dailyDialog());
-        pages[0].addView(dailyBtn);
-
-        pages[0].addView(groupHeader("အရေအတွက်"));
+        pages[0].addView(spacer(6));
         LinearLayout countRow = row();
         countPlan = countCard(countRow, "Plan", BLUE);
         countRow.addView(gap());
@@ -647,24 +588,129 @@ public class MainActivity extends Activity {
         countRow.addView(gap());
         countActive = countCard(countRow, "Active", TEAL);
         pages[0].addView(countRow);
-        pages[0].addView(spacer(10));
+        ((View) countActive.getParent()).setClickable(true);
+        ((View) countActive.getParent()).setOnClickListener(v -> showPage(3));
+
+        pages[0].addView(spacer(6));
+        LinearLayout routerCard = card(pages[0]);
+        routerCard.setPadding(dp(12), dp(8), dp(12), dp(8));
+        LinearLayout infoHead = row();
+        infoHead.setGravity(Gravity.CENTER_VERTICAL);
+        TextView infoTitle = text("Router အချက်အလက်", 14, NAVY, true);
+        infoTitle.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        infoHead.addView(infoTitle);
+        Button detailBtn = outlineButton("အသေးစိတ် ›", BLUE);
+        detailBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        detailBtn.setLayoutParams(new LinearLayout.LayoutParams(dp(118), dp(36)));
+        detailBtn.setOnClickListener(v -> routerDetailDialog());
+        infoHead.addView(detailBtn);
+        routerCard.addView(infoHead);
+        // 2-column grid: label (small) over value, single-line values.
+        infoVersion = infoCell(routerCard, null, "RouterOS");
+        infoUptime = infoCell(routerCard, infoVersion, "Uptime");
+        infoRouterIp = infoCell(routerCard, null, "Router IP");
+        infoWan = infoCell(routerCard, infoRouterIp, "WAN IP");
+        infoHotspot = infoCell(routerCard, null, "Hotspot IP");
+        infoTime = infoCell(routerCard, infoHotspot, "Router Time");
+        // CPU / RAM with bars
+        LinearLayout statRow = row();
+        LinearLayout cpuCol = column();
+        LinearLayout cpuHead = row();
+        cpuHead.addView(text("CPU", 12, MUTED, true));
+        infoCpuText = text("--", 13, BLUE, true);
+        infoCpuText.setPadding(dp(6), 0, 0, 0);
+        cpuHead.addView(infoCpuText);
+        cpuCol.addView(cpuHead);
+        cpuBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        cpuBar.setMax(100);
+        cpuCol.addView(cpuBar);
+        LinearLayout ramCol = column();
+        LinearLayout ramHead = row();
+        ramHead.addView(text("RAM", 12, MUTED, true));
+        infoRamText = text("--", 13, BLUE, true);
+        infoRamText.setPadding(dp(6), 0, 0, 0);
+        infoRamText.setSingleLine(true);
+        infoRamText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        ramHead.addView(infoRamText);
+        ramCol.addView(ramHead);
+        ramBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        ramBar.setMax(100);
+        ramCol.addView(ramBar);
+        statRow.addView(cpuCol);
+        statRow.addView(gap());
+        statRow.addView(ramCol);
+        statRow.setPadding(0, dp(4), 0, 0);
+        routerCard.addView(statRow);
+        infoDown = infoCell(routerCard, null, "↓ ဝင် data");
+        infoUp = infoCell(routerCard, infoDown, "↑ ထွက် data");
+        // Detached values shown in the detail dialog.
+        infoModel = text("--", 13, NAVY, true);
+        infoSerial = text("--", 13, NAVY, true);
+        infoTimezone = text("--", 13, NAVY, true);
+
+        pages[0].addView(spacer(6));
+        LinearLayout starCard = card(pages[0]);
+        starCard.setPadding(dp(12), dp(8), dp(12), dp(8));
+        LinearLayout starHead = row();
+        starHead.setGravity(Gravity.CENTER_VERTICAL);
+        starText = text("", 13, NAVY, true);
+        starText.setSingleLine(true);
+        starText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        starText.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        starHead.addView(starText);
+        Button dailyBtn = outlineButton("ရက်စွဲ ›", BLUE);
+        dailyBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        dailyBtn.setLayoutParams(new LinearLayout.LayoutParams(dp(96), dp(38)));
+        dailyBtn.setOnClickListener(v -> dailyDialog());
+        starHead.addView(dailyBtn);
+        starCard.addView(starHead);
+        starBar = new android.widget.ProgressBar(this, null,
+                android.R.attr.progressBarStyleHorizontal);
+        starBar.setMax(1000);
+        starCard.addView(starBar);
+        pointText = text("", 12, MUTED, false);
+        pointText.setSingleLine(true);
+        pointText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        pointText.setPadding(0, dp(3), 0, 0);
+        pointText.setClickable(true);
+        pointText.setOnClickListener(v -> pointsDialog());
+        starCard.addView(pointText);
+        starCard.setOnClickListener(v -> starlinkSettings());
+        updateStarlinkCard();
+        updatePointCard();
+
+        pages[0].addView(spacer(6));
+        LinearLayout homeSalesCard = card(pages[0]);
+        homeSalesCard.setPadding(dp(12), dp(6), dp(12), dp(6));
+        LinearLayout salesRow = row();
+        salesRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout todayCol = column();
+        todayCol.addView(text("ဒီနေ့ ရောင်း (ကျပ်)", 12, MUTED, true));
+        salesToday = text("0", 16, TEAL, true);
+        todayCol.addView(salesToday);
+        salesRow.addView(todayCol);
+        LinearLayout monthCol = column();
+        monthCol.addView(text("ဒီလ ရောင်း (ကျပ်)", 12, MUTED, true));
+        salesMonth = text("0", 16, BLUE, true);
+        monthCol.addView(salesMonth);
+        salesRow.addView(monthCol);
+        Button csvBtn = outlineButton("CSV ပို့", BLUE);
+        csvBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        csvBtn.setLayoutParams(new LinearLayout.LayoutParams(dp(92), dp(44)));
+        csvBtn.setOnClickListener(v -> shareSalesCsv());
+        salesRow.addView(csvBtn);
+        homeSalesCard.addView(salesRow);
+        salesNote = text("", 11, MUTED, false);
+        salesNote.setSingleLine(true);
+        salesNote.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        homeSalesCard.addView(salesNote);
+
+        pages[0].addView(spacer(6));
         Button homeCreate = bigButton("+ ဘောက်ချာ ထုတ်မယ်", BLUE);
         homeCreate.setOnClickListener(v -> openCreateVouchers());
         pages[0].addView(homeCreate);
-        pages[0].addView(groupHeader("ထုတ်ထားသော ဘောက်ချာ တန်ဖိုး (ကျပ်)"));
-        LinearLayout salesRow = row();
-        salesToday = countCard(salesRow, "ဒီနေ့", TEAL);
-        salesRow.addView(gap());
-        salesMonth = countCard(salesRow, "ဒီလ", BLUE);
-        pages[0].addView(salesRow);
-        salesNote = text("", 11, MUTED, false);
-        salesNote.setPadding(dp(4), dp(4), dp(4), dp(4));
-        pages[0].addView(salesNote);
-        Button csvBtn = outlineButton("ရောင်းစာရင်း CSV ပို့မယ်", BLUE);
-        csvBtn.setOnClickListener(v -> shareSalesCsv());
-        pages[0].addView(csvBtn);
-        ((View) countActive.getParent()).setClickable(true);
-        ((View) countActive.getParent()).setOnClickListener(v -> showPage(3));
 
         // ================= Page 2: Plan =================
         planHead = new LinearLayout(this);
@@ -675,13 +721,13 @@ public class MainActivity extends Activity {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         planHead.addView(planTitle);
         Button planRefresh = outlineButton("⟳", BLUE);
-        planRefresh.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
-        planRefresh.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(48)));
+        planRefresh.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
+        planRefresh.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(52)));
         planRefresh.setOnClickListener(v -> fetchPlansFromRouter());
         planHead.addView(planRefresh);
         planHead.addView(gap());
         Button newPlanBtn = bigButton("+ ပလန်အသစ်", BLUE);
-        newPlanBtn.setLayoutParams(new LinearLayout.LayoutParams(dp(150), dp(48)));
+        newPlanBtn.setLayoutParams(new LinearLayout.LayoutParams(dp(172), dp(52)));
         newPlanBtn.setOnClickListener(v -> openNewPlanForm());
         planHead.addView(newPlanBtn);
         pages[1].addView(planHead);
@@ -694,7 +740,7 @@ public class MainActivity extends Activity {
         LinearLayout formHead = row();
         formHead.setGravity(Gravity.CENTER_VERTICAL);
         Button formBack = outlineButton("‹", BLUE);
-        formBack.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 19);
+        formBack.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22);
         formBack.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
         formBack.setOnClickListener(v -> closePlanForm());
         formHead.addView(formBack);
@@ -779,7 +825,7 @@ public class MainActivity extends Activity {
         macBindCheck = new CheckBox(this);
         macBindCheck.setText("Device တွဲထားမယ် (အမြဲ ဖွင့်)");
         macBindCheck.setEnabled(false);
-        macBindCheck.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        macBindCheck.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         macBindCheck.setTextColor(NAVY);
         macBindCheck.setChecked(true);
         macBindCheck.setPadding(0, dp(8), 0, dp(8));
@@ -823,7 +869,7 @@ public class MainActivity extends Activity {
         voucherTitleCol.addView(voucherSubtitle);
         voucherHead.addView(voucherTitleCol);
         selectToggleBtn = outlineButton("☑", BLUE);
-        selectToggleBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        selectToggleBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         selectToggleBtn.setLayoutParams(new LinearLayout.LayoutParams(dp(46), dp(46)));
         selectToggleBtn.setOnClickListener(v -> {
             selectMode = !selectMode;
@@ -833,7 +879,7 @@ public class MainActivity extends Activity {
         voucherHead.addView(selectToggleBtn);
         voucherHead.addView(gap());
         Button voucherRefresh = outlineButton("⟳", BLUE);
-        voucherRefresh.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+        voucherRefresh.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
         voucherRefresh.setLayoutParams(new LinearLayout.LayoutParams(dp(46), dp(46)));
         voucherRefresh.setOnClickListener(v -> fetchVouchers());
         voucherHead.addView(voucherRefresh);
@@ -966,19 +1012,19 @@ public class MainActivity extends Activity {
         LinearLayout voucherBtnRow = row();
         Button newVoucherBtn = bigButton("+ ထုတ်မယ်", BLUE);
         newVoucherBtn.setLayoutParams(new LinearLayout.LayoutParams(
-                0, dp(48), 1f));
+                0, dp(52), 1f));
         newVoucherBtn.setOnClickListener(v -> openCreateVouchers());
         voucherBtnRow.addView(newVoucherBtn);
         voucherBtnRow.addView(gap());
         Button printVoucherBtn = bigButton("🖨 Print", TEAL);
         printVoucherBtn.setLayoutParams(new LinearLayout.LayoutParams(
-                0, dp(48), 1.1f));
+                0, dp(52), 1.1f));
         printVoucherBtn.setOnClickListener(v -> printFromVoucherPage());
         voucherBtnRow.addView(printVoucherBtn);
         voucherBtnRow.addView(gap());
         Button designVoucherBtn = bigButton("🎨 ဒီဇိုင်း", AMBER);
         designVoucherBtn.setLayoutParams(new LinearLayout.LayoutParams(
-                0, dp(48), 1f));
+                0, dp(52), 1f));
         designVoucherBtn.setOnClickListener(v -> designDialog());
         voucherBtnRow.addView(designVoucherBtn);
         voucherActionBar = voucherBtnRow;
@@ -1001,7 +1047,7 @@ public class MainActivity extends Activity {
         LinearLayout createHead = row();
         createHead.setGravity(Gravity.CENTER_VERTICAL);
         Button createBack = outlineButton("‹", BLUE);
-        createBack.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 19);
+        createBack.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22);
         createBack.setLayoutParams(new LinearLayout.LayoutParams(dp(46), dp(46)));
         createBack.setOnClickListener(v -> showPage(2));
         createHead.addView(createBack);
@@ -1035,21 +1081,25 @@ public class MainActivity extends Activity {
         createLoginSpinner = boxedSpinner(new String[]{
                 "ဘောက်ချာ Code တခုတည်း"});
 
-        pages[5].addView(spacer(10));
+        pages[5].addView(spacer(8));
         LinearLayout createCodeCard = card(pages[5]);
         createCodeCard.addView(label("အရေအတွက်"));
-        createQtyField = field("1", InputType.TYPE_CLASS_NUMBER);
-        createQtyField.setHint("ဥပမာ - 10");
-        createCodeCard.addView(createQtyField);
-        createCodeCard.addView(spacer(8));
         LinearLayout qtyQuickRow = row();
+        createQtyField = field("1", InputType.TYPE_CLASS_NUMBER);
+        createQtyField.setHint("10");
+        createQtyField.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams qtyLp = new LinearLayout.LayoutParams(
+                dp(78), dp(48));
+        qtyLp.setMargins(0, 0, dp(8), 0);
+        createQtyField.setLayoutParams(qtyLp);
+        qtyQuickRow.addView(createQtyField);
         int[] quickQtys = {10, 50, 100, 500};
         createQtyChips = new Button[quickQtys.length];
         for (int i = 0; i < quickQtys.length; i++) {
             final int qty = quickQtys[i];
             Button qb = outlineButton(String.valueOf(qty), BLUE);
             LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(
-                    0, dp(44), 1f);
+                    0, dp(48), 1f);
             if (i < quickQtys.length - 1) qlp.setMargins(0, 0, dp(8), 0);
             qb.setLayoutParams(qlp);
             qb.setOnClickListener(v -> {
@@ -1065,13 +1115,10 @@ public class MainActivity extends Activity {
         createCodeTypeSpinner = boxedSpinner(new String[]{
                 "ဂဏန်းပဲ", "စာလုံးနဲ့ ဂဏန်း", "စာလုံးပဲ"});
         createCodeTypeSpinner.setSelection(VoucherLogic.CODE_ALNUM);
-        createCodeCard.addView(label("Code အမျိုးအစား"));
+        createCodeCard.addView(label("Code အမျိုးအစား (0/O, 1/I/L မသုံးပါ)"));
         createTypeChips = chipRow(createCodeCard,
                 new String[]{"ဂဏန်းပဲ", "စာလုံး+ဂဏန်း", "စာလုံးပဲ"},
                 idx -> createCodeTypeSpinner.setSelection(idx));
-        TextView codeNote = note("မှားဖတ်နိုင်တဲ့ 0/O နဲ့ 1/I/L ကို မသုံးပါ။");
-        codeNote.setPadding(0, dp(6), 0, 0);
-        createCodeCard.addView(codeNote);
 
         createCodeLenSpinner = boxedSpinner(new String[]{
                 "4 လုံး", "6 လုံး", "8 လုံး", "10 လုံး"});
@@ -1081,7 +1128,7 @@ public class MainActivity extends Activity {
                 new String[]{"4 လုံး", "6 လုံး", "8 လုံး", "10 လုံး"},
                 idx -> createCodeLenSpinner.setSelection(idx));
 
-        pages[5].addView(spacer(10));
+        pages[5].addView(spacer(8));
         LinearLayout printRow = new LinearLayout(this);
         printRow.setOrientation(LinearLayout.HORIZONTAL);
         printRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -1118,14 +1165,14 @@ public class MainActivity extends Activity {
             createProgressText.setText("ရပ်နေပါတယ်… ထုတ်ပြီးသားတွေကို သိမ်းထားပါမယ်။");
         });
         pages[5].addView(createCancelBtn);
-        pages[5].addView(spacer(12));
+        pages[5].addView(spacer(8));
         createSubmitBtn = bigButton("ဘောက်ချာ ထုတ်မယ်", BLUE);
-        createSubmitBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        createSubmitBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
         createSubmitBtn.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
         createSubmitBtn.setOnClickListener(v -> generateVouchers());
         pages[5].addView(createSubmitBtn);
-        pages[5].addView(spacer(10));
+        pages[5].addView(spacer(8));
         AdapterView.OnItemSelectedListener createSummaryListener =
                 new AdapterView.OnItemSelectedListener() {
                     public void onItemSelected(AdapterView<?> p, View v,
@@ -1155,7 +1202,7 @@ public class MainActivity extends Activity {
         customerTitleCol.addView(customerCountText);
         customerHead.addView(customerTitleCol);
         Button customerRefresh = outlineButton("⟳", BLUE);
-        customerRefresh.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+        customerRefresh.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
         customerRefresh.setLayoutParams(new LinearLayout.LayoutParams(dp(46), dp(46)));
         customerRefresh.setOnClickListener(v -> fetchCustomers());
         customerHead.addView(customerRefresh);
@@ -1357,14 +1404,14 @@ public class MainActivity extends Activity {
             final int idx = i;
             Button b = new Button(this);
             b.setText(navIcons[i] + "\n" + navLabels[i]);
-            b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+            b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             b.setAllCaps(false);
             b.setTypeface(Typeface.DEFAULT_BOLD);
             b.setPadding(0, dp(4), 0, dp(4));
             b.setMinWidth(0);
             b.setMinimumWidth(0);
             b.setLayoutParams(new LinearLayout.LayoutParams(
-                    0, dp(54), 1f));
+                    0, dp(60), 1f));
             b.setOnClickListener(v -> showPage(idx));
             navButtons[i] = b;
             nav.addView(b);
@@ -1468,10 +1515,10 @@ public class MainActivity extends Activity {
         for (int i = 0; i < labels.length; i++) {
             final int idx = i;
             Button b = outlineButton(labels[i], BLUE);
-            b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            b.setPadding(dp(4), 0, dp(4), 0);
+            b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+            b.setPadding(dp(2), 0, dp(2), 0);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    0, dp(44), 1f);
+                    0, dp(48), 1f);
             if (i < labels.length - 1) lp.setMargins(0, 0, dp(8), 0);
             b.setLayoutParams(lp);
             b.setOnClickListener(v -> onPick.accept(idx));
@@ -1624,6 +1671,51 @@ public class MainActivity extends Activity {
         return val;
     }
 
+    /** Compact 2-column grid cell for the one-screen Router tab.
+     *  Pass the left cell's value view as `left` to add this cell as
+     *  the right half of that row; pass null to start a new row.
+     *  Returns the value TextView. */
+    private TextView infoCell(LinearLayout parent, TextView left,
+                              String labelText) {
+        LinearLayout cell = column();
+        cell.addView(text(labelText, 11, MUTED, true));
+        TextView val = text("--", 13, NAVY, true);
+        val.setSingleLine(true);
+        val.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        cell.addView(val);
+        if (left == null) {
+            LinearLayout r = row();
+            r.setPadding(0, dp(3), 0, 0);
+            r.addView(cell);
+            parent.addView(r);
+        } else {
+            LinearLayout r = (LinearLayout) left.getParent().getParent();
+            r.addView(gap());
+            r.addView(cell);
+        }
+        return val;
+    }
+
+    /** Full router detail (serial, timezone, uptime...) — kept off
+     *  the one-screen dashboard but one tap away. */
+    private void routerDetailDialog() {
+        String body = "Router: " + infoName.getText()
+                + "\nModel: " + infoModel.getText()
+                + "\nစီရီးနံပါတ်: " + infoSerial.getText()
+                + "\nRouterOS: " + infoVersion.getText()
+                + "\nUptime: " + infoUptime.getText()
+                + "\nRouter IP: " + infoRouterIp.getText()
+                + "\nWAN IP: " + infoWan.getText()
+                + "\nHotspot IP: " + infoHotspot.getText()
+                + "\nRouter Time: " + infoTime.getText()
+                + "\nTime Zone: " + infoTimezone.getText()
+                + "\nCPU: " + infoCpuText.getText()
+                + "\nRAM: " + infoRamText.getText()
+                + "\n↓ ဝင် data: " + infoDown.getText()
+                + "\n↑ ထွက် data: " + infoUp.getText();
+        infoDialog("Router အသေးစိတ်", body);
+    }
+
     @Override
     protected void onPause() {
         super.onPause();
@@ -1636,10 +1728,30 @@ public class MainActivity extends Activity {
         return Math.round(v * getResources().getDisplayMetrics().density);
     }
 
+    /** v6.5 type scale: Master Soe said v6.4 text was far too small.
+     *  Callers pass the old v6.4 size; it is mapped up one clear step
+     *  (11->13, 12->14, 13->15, 14->16, 15->17, 16->18, 17->20,
+     *  18->21, 19->22). Fixed DIP, so the phone font-scale setting
+     *  cannot inflate it back to the huge v6.2 look. */
+    private static int typeScale(int sp) {
+        switch (sp) {
+            case 11: return 13;
+            case 12: return 14;
+            case 13: return 15;
+            case 14: return 16;
+            case 15: return 17;
+            case 16: return 18;
+            case 17: return 20;
+            case 18: return 21;
+            case 19: return 22;
+            default: return sp + 2;
+        }
+    }
+
     private TextView text(String s, int sp, int color, boolean bold) {
         TextView t = new TextView(this);
         t.setText(s);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, sp);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, typeScale(sp));
         t.setTextColor(color);
         if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
         return t;
@@ -1647,7 +1759,7 @@ public class MainActivity extends Activity {
 
     private TextView label(String s) {
         TextView t = text(s, 12, TEXT, true);
-        t.setPadding(0, dp(10), 0, dp(4));
+        t.setPadding(0, dp(8), 0, dp(4));
         return t;
     }
 
@@ -1721,7 +1833,7 @@ public class MainActivity extends Activity {
     }
 
     private void styleSpinner(Spinner sp) {
-        sp.setMinimumHeight(dp(44));
+        sp.setMinimumHeight(dp(50));
         sp.setPadding(dp(10), 0, dp(10), 0);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(FIELD_BG);
@@ -1729,7 +1841,7 @@ public class MainActivity extends Activity {
         bg.setStroke(dp(1), LINE);
         sp.setBackground(bg);
         sp.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(50)));
     }
 
     private Spinner boxedSpinner(String[] items) {
@@ -1758,8 +1870,8 @@ public class MainActivity extends Activity {
     private Button outlineButton(String s, int color) {
         Button b = new Button(this);
         b.setText(s);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        b.setMinHeight(dp(44));
+        b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        b.setMinHeight(dp(48));
         b.setTextColor(color);
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setAllCaps(false);
@@ -1771,7 +1883,7 @@ public class MainActivity extends Activity {
                 android.content.res.ColorStateList.valueOf(
                         (color & 0x00FFFFFF) | 0x33000000), bg, null));
         b.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
         buttons.add(b);
         return b;
     }
@@ -1802,8 +1914,8 @@ public class MainActivity extends Activity {
         e.setTextColor(TEXT);
         e.setHintTextColor(MUTED);
         e.setInputType(inputType);
-        e.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        e.setMinHeight(dp(46));
+        e.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        e.setMinHeight(dp(50));
         e.setPadding(dp(12), dp(6), dp(12), dp(6));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(FIELD_BG);
@@ -1818,7 +1930,7 @@ public class MainActivity extends Activity {
     private Button bigButton(String s, int color) {
         Button b = new Button(this);
         b.setText(s);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
         b.setTextColor(Color.WHITE);
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setAllCaps(false);
@@ -1830,7 +1942,7 @@ public class MainActivity extends Activity {
         b.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x40FFFFFF), bg, null));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
         b.setLayoutParams(lp);
         buttons.add(b);
         return b;
@@ -3392,7 +3504,7 @@ public class MainActivity extends Activity {
         withClient("Router အချက်အလက် ကြည့်နေပါတယ်", client -> {
             warnProblems(client);
             String name = "-", model = "-", serial = "-", version = "-";
-            String time = "-", timezone = "-", wan = "-", hotspotIp = "-";
+            String time = "-", timezone = "-", wan = "-", hotspotIp = "-", uptime = "-";
             int cpu = -1, ramPct = -1;
             String ramText = "--", down = "--", up = "--";
             try {
@@ -3405,6 +3517,7 @@ public class MainActivity extends Activity {
                     Map<String, String> m = r.rows.get(0);
                     model = m.getOrDefault("board-name", "-");
                     version = m.getOrDefault("version", "-");
+                    uptime = m.getOrDefault("uptime", "-");
                     cpu = parseNum(m.get("cpu-load"));
                     long total = parseLong(m.get("total-memory"));
                     long free = parseLong(m.get("free-memory"));
@@ -3427,7 +3540,7 @@ public class MainActivity extends Activity {
                 MikroTikClient.Reply r = client.command("/system/clock/print");
                 if (!r.rows.isEmpty()) {
                     Map<String, String> m = r.rows.get(0);
-                    time = m.getOrDefault("date", "") + "\n" + m.getOrDefault("time", "");
+                    time = m.getOrDefault("date", "") + " " + m.getOrDefault("time", "");
                     timezone = m.getOrDefault("time-zone-name", "-");
                 }
             } catch (Exception ignored) { }
@@ -3466,7 +3579,7 @@ public class MainActivity extends Activity {
 
             final String fName = name, fModel = model, fSerial = serial,
                     fVersion = version, fTime = time, fTz = timezone,
-                    fWan = wan, fHot = hotspotIp, fRam = ramText,
+                    fWan = wan, fHot = hotspotIp, fRam = ramText, fUptime = uptime,
                     fDown = down, fUp = up;
             final int fCpu = cpu, fRamPct = ramPct;
             final String routerIp = requestedIp;
@@ -3478,12 +3591,13 @@ public class MainActivity extends Activity {
                     savedRouterName.setText(fName);
                     savedRouterStatus.setText("● Local ချိတ်ဆက်ပြီး");
                     savedRouterMeta.setText(fModel + "  •  " + fVersion
-                            + "\nLocal IP: " + routerIp);
+                            + "  •  " + routerIp);
                 }
                 updateCounts();
                 infoModel.setText(fModel);
                 infoSerial.setText(fSerial);
                 infoVersion.setText(fVersion);
+                infoUptime.setText(fUptime);
                 infoRouterIp.setText(routerIp);
                 infoTime.setText(fTime);
                 infoTimezone.setText(fTz);
@@ -4273,7 +4387,7 @@ public class MainActivity extends Activity {
                     Color.blue(color)));
             iconBg.setShape(GradientDrawable.OVAL);
             icon.setBackground(iconBg);
-            icon.setLayoutParams(new LinearLayout.LayoutParams(dp(34), dp(34)));
+            icon.setLayoutParams(new LinearLayout.LayoutParams(dp(38), dp(38)));
             cardLayout.addView(icon);
 
             LinearLayout col = new LinearLayout(this);
@@ -5502,7 +5616,7 @@ public class MainActivity extends Activity {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
         c.setGravity(Gravity.CENTER);
-        c.setPadding(dp(6), dp(8), dp(6), dp(8));
+        c.setPadding(dp(6), dp(4), dp(6), dp(4));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor((color & 0x00FFFFFF) | 0x2E000000);
         bg.setCornerRadius(dp(14));
@@ -5511,7 +5625,7 @@ public class MainActivity extends Activity {
         c.setElevation(dp(2));
         c.setLayoutParams(new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView num = text("0", 18, color, true);
+        TextView num = text("0", 16, color, true);
         num.setGravity(Gravity.CENTER);
         c.addView(num);
         TextView lab = text(label, 12, MUTED, true);
@@ -5735,7 +5849,7 @@ public class MainActivity extends Activity {
                 / 86400000L);
         double perDay = Math.max(0, cap - used) * 1000 / left;
         starText.setText(String.format(Locale.US,
-                "%.2f / %.1f TB (%.0f%%)  •  တနေ့ %.0f GB သုံးလို့ရ  •  %d ရက်ကျန်",
+                "Starlink %.2f / %.1f TB (%.0f%%)  •  တနေ့ %.0f GB သုံးလို့ရ  •  %d ရက်ကျန်",
                 used, cap, used * 100 / cap, perDay, left));
         starBar.setProgress((int) Math.min(1000, used * 1000 / cap));
     }
@@ -6381,8 +6495,8 @@ public class MainActivity extends Activity {
 
     /** Small group header above a settings card (v4.0 grouping). */
     private TextView groupHeader(String title) {
-        TextView t = text(title, 12, MUTED, true);
-        t.setPadding(dp(2), dp(14), 0, dp(6));
+        TextView t = text(title, 13, MUTED, true);
+        t.setPadding(dp(2), dp(12), 0, dp(5));
         return t;
     }
 
@@ -6391,8 +6505,8 @@ public class MainActivity extends Activity {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(0, dp(7), 0, dp(7));
-        r.setMinimumHeight(dp(44));
+        r.setPadding(0, dp(9), 0, dp(9));
+        r.setMinimumHeight(dp(52));
         r.setClickable(true);
         // Crash guard: no Settings tap may exit the app (v3.5).
         r.setOnClickListener(v -> {
