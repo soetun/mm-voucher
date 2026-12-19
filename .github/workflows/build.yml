@@ -9,16 +9,36 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Unit tests
+        run: |
+          mkdir -p build/test-classes
+          javac -encoding UTF-8 -source 11 -target 11 \
+            -d build/test-classes \
+            src/com/mobilemaster/voucher/MikroTikClient.java \
+            src/com/mobilemaster/voucher/DiscoveryLogic.java \
+            src/com/mobilemaster/voucher/PlanLogic.java \
+            src/com/mobilemaster/voucher/PortalThemes.java \
+            src/com/mobilemaster/voucher/VoucherLogic.java \
+            src/com/mobilemaster/voucher/ValidityLogic.java \
+            src/com/mobilemaster/voucher/EscPosLogic.java \
+            test/com/mobilemaster/voucher/UnitTest.java
+          java -cp build/test-classes com.mobilemaster.voucher.UnitTest
       - name: Prepare SDK and keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           mkdir -p tools
           ln -s "$JAVA_HOME" tools/jdk17
           ln -s "$ANDROID_HOME" tools/android-sdk
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"
-          test -n "$KEYSTORE_BASE64"
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "KEYSTORE_BASE64 / KEYSTORE_PASSWORD secret မရှိပါ — build ရပ်လိုက်ပါတယ်။" >&2
+            echo "Missing KEYSTORE_BASE64 or KEYSTORE_PASSWORD secret; refusing to build with a new key." >&2
+            exit 1
+          fi
           echo "$KEYSTORE_BASE64" | base64 -d > debug.keystore
+          test -s debug.keystore
       - name: Build
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
