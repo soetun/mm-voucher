@@ -1,13 +1,14 @@
-# Mobile Master Voucher — Source Code v6.5
+# Mobile Master Voucher — Source Code v6.6
 
 Package: com.mobilemaster.voucher
-Version: 6.5 (versionCode 112)
+Version: 6.6 (versionCode 113)
 
 ## Files
 - src/com/mobilemaster/voucher/MainActivity.java — main UI (Home / Plan / Voucher / Customers / Settings), grouped UI, medium readable type, one-screen Router dashboard
 - src/com/mobilemaster/voucher/MikroTikClient.java — MikroTik API client (RouterOS 6.49 + 7.x, port 8728)
 - src/com/mobilemaster/voucher/ValidityLogic.java — 1 code = 1 device + first-login validity (MMV2 router script/scheduler logic)
 - src/com/mobilemaster/voucher/PortalThemes.java — portal themes, single-code login, status info
+- src/com/mobilemaster/voucher/Lang.java — Burmese/English UI translation dictionary (Settings > Language, default Burmese; portal/print stay Burmese)
 - src/com/mobilemaster/voucher/EscPosLogic.java — Bluetooth 58mm/80mm ESC/POS printer logic
 - src/com/mobilemaster/voucher/SecretStore.java — router password encryption (Android Keystore, AES-GCM)
 - src/com/mobilemaster/voucher/PlanLogic.java / VoucherLogic.java / DiscoveryLogic.java — plan, voucher/customer and router-discovery logic

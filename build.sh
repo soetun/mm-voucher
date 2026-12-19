@@ -76,6 +76,7 @@ javac -encoding UTF-8 -source 11 -target 11 -cp "$ANDROID_JAR" \
   src/com/mobilemaster/voucher/VoucherLogic.java \
   src/com/mobilemaster/voucher/ValidityLogic.java \
   src/com/mobilemaster/voucher/EscPosLogic.java \
+  src/com/mobilemaster/voucher/Lang.java \
   src/com/mobilemaster/voucher/MainActivity.java
 
 echo "== dex =="
