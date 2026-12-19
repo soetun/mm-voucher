@@ -133,13 +133,27 @@ public class UnitTest {
         String addArgs = String.join(" ", PlanLogic.profileAddArgs("7days","5M/5M",5000));
         for (String need : new String[]{"/ip/hotspot/user/profile/add","=name=7days",
                 "=rate-limit=5M/5M","=shared-users=1","=add-mac-cookie=yes",
-                "=mac-cookie-timeout=3d","=comment=MobileMaster price 5000 Ks"})
+                "=mac-cookie-timeout=3d"})
             if (!addArgs.contains(need)) throw new AssertionError("add args missing "+need);
-        for (String bad : new String[]{"limit-bytes","limit-uptime","=price="})
+        for (String bad : new String[]{"limit-bytes","limit-uptime","=price=","=comment="})
             if (addArgs.contains(bad)) throw new AssertionError("add args must not contain "+bad);
         String setArgs = String.join(" ", PlanLogic.profileSetArgs("*3","2500k/2500k",2000));
         if (!setArgs.contains("=.id=*3") || !setArgs.contains("=rate-limit=2500k/2500k"))
             throw new AssertionError("set args "+setArgs);
+        // v6.3 regression: hotspot user PROFILES have no comment
+        // property on RouterOS 6.49 — =comment= traps
+        // "unknown parameter" and blocked all voucher creation.
+        if (setArgs.contains("=comment="))
+            throw new AssertionError("profile set must not send comment");
+        String addFull = String.join(" ",
+                PlanLogic.profileAddArgs("2hours","5M/5M",1000,1,true));
+        if (addFull.contains("=comment="))
+            throw new AssertionError("profile add must not send comment");
+        // stage-labelled errors name the failing step
+        String staged = PlanLogic.stageMessage("ပလန် profile စစ်/ပြင် (2hours)",
+                "unknown parameter");
+        if (!staged.contains("2hours") || !staged.contains("unknown parameter"))
+            throw new AssertionError("stage message "+staged);
         // trap translation
         if (!PlanLogic.translateTrap("failure: already have user profile with this name")
                 .contains("ရှိပြီးသား")) throw new AssertionError("trap duplicate");

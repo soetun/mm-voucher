@@ -2728,6 +2728,27 @@ public class MainActivity extends Activity {
         void run(MikroTikClient client) throws Exception;
     }
 
+    /** Failure with the Burmese name of the step that failed, so the
+     *  dialog never shows a bare router trap like "unknown parameter". */
+    static class StageException extends Exception {
+        StageException(String message) { super(message); }
+    }
+
+    private interface StageWork {
+        void run() throws Exception;
+    }
+
+    private void runStage(String stage, StageWork work) throws Exception {
+        try {
+            work.run();
+        } catch (StageException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new StageException(
+                    PlanLogic.stageMessage(stage, e.getMessage()));
+        }
+    }
+
     /** Connect on a background thread, run work, translate errors to Burmese. */
     private void withClient(String actionName, ClientWork work) {
         saveRouterPrefs();
@@ -2745,13 +2766,17 @@ public class MainActivity extends Activity {
             try {
                 client = connectRouter(ip, user, pass);
                 work.run(client);
+            } catch (StageException e) {
+                log("❌ " + actionName + " မအောင်မြင်ပါ။\n"
+                        + e.getMessage());
             } catch (MikroTikClient.MikroTikException e) {
                 String msg = e.getMessage() == null ? "" : e.getMessage();
                 if (msg.toLowerCase(Locale.US).contains("invalid user name or password")
                         || msg.toLowerCase(Locale.US).contains("not allowed")) {
                     log("❌ Login မအောင်မြင်ပါ။\nUsername / Password မှန်မမှန် စစ်ပါ။\n(" + msg + ")");
                 } else {
-                    log("❌ Router က ငြင်းလိုက်ပါတယ်:\n" + msg);
+                    log("❌ Router က ငြင်းလိုက်ပါတယ် (" + actionName
+                            + "):\n" + msg);
                 }
             } catch (IOException e) {
                 String kind = e instanceof ConnectException ? "refused"
@@ -3766,10 +3791,12 @@ public class MainActivity extends Activity {
      *  app plan (speed, shared-users=1, MAC cookie). on-login script is
      *  not touched by profileSetArgs, so MMV2 binding is preserved. */
     private void ensureProfile(MikroTikClient client, Pkg p) throws Exception {
-        List<Map<String, String>> rows =
-                query(client, "/ip/hotspot/user/profile/print", "?name=" + p.profile);
-        if (rows.isEmpty()) addProfile(client, p);
-        else setProfile(client, rows.get(0).get(".id"), p);
+        runStage("ပလန် profile စစ်/ပြင် (" + p.profile + ")", () -> {
+            List<Map<String, String>> rows = query(client,
+                    "/ip/hotspot/user/profile/print", "?name=" + p.profile);
+            if (rows.isEmpty()) addProfile(client, p);
+            else setProfile(client, rows.get(0).get(".id"), p);
+        });
     }
 
     // ------------------------------------------------------------- vouchers
@@ -3901,8 +3928,9 @@ public class MainActivity extends Activity {
                             }
                             failed++;
                             if (failReason.isEmpty())
-                                failReason = e.getMessage() == null
-                                        ? "" : e.getMessage();
+                                failReason = PlanLogic.stageMessage(
+                                        "ဘောက်ချာ user ထည့်",
+                                        e.getMessage());
                             done = true; // counted failed, batch continues
                         }
                     }
@@ -5581,6 +5609,7 @@ public class MainActivity extends Activity {
      *  Preserves any existing on-login script; old unmarked codes are
      *  ignored by the scripts. Throws on failure (never silent). */
     private void ensureValiditySystem(MikroTikClient client) throws Exception {
+      runStage("Code ၁ခု·Device ၁လုံး စနစ် တင်/စစ် (MMV2)", () -> {
         List<Map<String, String>> clock =
                 query(client, "/system/clock/print");
         String date = clock.isEmpty() ? ""
@@ -5591,7 +5620,7 @@ public class MainActivity extends Activity {
                     + ")။ Router clock / NTP ကို အရင် မှန်အောင် "
                     + "လုပ်ပါ။ မဟုတ်ရင် သက်တမ်း မှားတွက်ပါမယ်။");
         if (!prefs().getBoolean("mmv2_backup_done", false)) {
-            backupRouter(client);
+            runStage("Router backup သိမ်း", () -> backupRouter(client));
             prefs().edit().putBoolean("mmv2_backup_done", true).commit();
         }
         for (Map<String, String> prof :
@@ -5599,9 +5628,12 @@ public class MainActivity extends Activity {
             String cur = prof.getOrDefault("on-login", "");
             String merged = ValidityLogic.mergeScript(cur);
             if (!merged.equals(cur))
-                client.command("/ip/hotspot/user/profile/set",
-                        "=.id=" + prof.get(".id"),
-                        "=on-login=" + merged);
+                runStage("profile on-login script တင် ("
+                        + prof.getOrDefault("name", "?") + ")",
+                        () -> client.command(
+                                "/ip/hotspot/user/profile/set",
+                                "=.id=" + prof.get(".id"),
+                                "=on-login=" + merged));
         }
         List<Map<String, String>> sched = query(client,
                 "/system/scheduler/print",
@@ -5621,6 +5653,7 @@ public class MainActivity extends Activity {
                     "=disabled=no");
         }
         prefs().edit().putBoolean("expiry_on", true).apply();
+      });
     }
 
     private void disableValiditySystem(MikroTikClient client) throws Exception {

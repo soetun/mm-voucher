@@ -10,12 +10,15 @@ import java.util.Locale;
  *    5M/5M or 2500k/2500k), shared-users, add-mac-cookie,
  *    mac-cookie-timeout (time, e.g. 3d), session-timeout, idle-timeout,
  *    keepalive-timeout, status-autorefresh, address-pool,
- *    transparent-proxy, on-login/on-logout and the standard comment.
+ *    transparent-proxy and on-login/on-logout. NOTE: unlike hotspot
+ *    USERS, user PROFILES have no "comment" property on RouterOS
+ *    6.49 (or 7.x) — sending =comment= traps "unknown parameter"
+ *    (real-router bug found in v6.2, fixed in v6.3).
  *  - Data cap (limit-bytes-total) and validity (limit-uptime) are
  *    per-voucher USER properties, not profile properties, so they are
  *    kept locally on the plan and applied when a voucher is generated.
- *  - Price is local-only metadata; it is also written to the profile
- *    comment (plain ASCII) but must never break profile creation.
+ *  - Price is local-only metadata (kept on the plan + voucher user
+ *    comment); it is never sent to the profile.
  */
 public final class PlanLogic {
     private PlanLogic() {}
@@ -258,8 +261,7 @@ public final class PlanLogic {
                 "=rate-limit=" + rate,
                 "=shared-users=" + shared,
                 "=add-mac-cookie=" + (macBind ? "yes" : "no"),
-                "=mac-cookie-timeout=3d",
-                "=comment=MobileMaster price " + price + " Ks"};
+                "=mac-cookie-timeout=3d"};
     }
 
     /** Minimal fallback if a router rejects an optional property. */
@@ -284,8 +286,7 @@ public final class PlanLogic {
                 "=rate-limit=" + rate,
                 "=shared-users=" + shared,
                 "=add-mac-cookie=" + (macBind ? "yes" : "no"),
-                "=mac-cookie-timeout=3d",
-                "=comment=MobileMaster price " + price + " Ks"};
+                "=mac-cookie-timeout=3d"};
     }
 
     public static String[] profileSetArgsMinimal(String id, String rate) {
@@ -294,6 +295,16 @@ public final class PlanLogic {
                 "=.id=" + id,
                 "=rate-limit=" + rate,
                 "=shared-users=1"};
+    }
+
+    /**
+     * Burmese stage label + original router message, so a failure
+     * dialog names WHICH step failed (profile sync, MMV2 install,
+     * backup, scheduler, ...) instead of a bare "unknown parameter".
+     */
+    public static String stageMessage(String stage, String msg) {
+        String m = msg == null ? "" : msg.trim();
+        return "အဆင့်: " + stage + (m.isEmpty() ? "" : "\nRouter မူရင်းစာ: " + m);
     }
 
     /** Translate a RouterOS !trap message to clear Burmese + next step. */
