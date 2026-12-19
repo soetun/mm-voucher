@@ -559,6 +559,9 @@ public class MainActivity extends Activity {
         pointCard.addView(pointText);
         pointCard.setOnClickListener(v -> pointsDialog());
         updatePointCard();
+        Button dailyBtn = outlineButton("ရက်စွဲအလိုက် သုံးစွဲမှု ကြည့်မယ်", BLUE);
+        dailyBtn.setOnClickListener(v -> dailyDialog());
+        pages[0].addView(dailyBtn);
 
         pages[0].addView(groupHeader("အရေအတွက်"));
         LinearLayout countRow = row();
@@ -1131,6 +1134,8 @@ public class MainActivity extends Activity {
                 v -> routerSettingsDialog());
         menuRow(menuCard, "⚖", Color.rgb(139, 92, 246), "Load Balance",
                 v -> loadBalanceDialog());
+        menuRow(menuCard, "⏳", BLUE, "ရက်စွဲနဲ့ သက်တမ်းကုန်စနစ်",
+                v -> expiryDialog());
         menuRow(menuCard, "⬢", RED, "Hotspot Share Protection",
                 v -> shareProtectionDialog());
         menuRow(menuCard, "⬣", BLUE, "Bypass Protection", v -> bypassDialog());
@@ -3257,6 +3262,10 @@ public class MainActivity extends Activity {
                 }
             } catch (Exception ignored) { }
             try { trackPoints(client); } catch (Exception ignored) { }
+            try {
+                if (prefs().getBoolean("expiry_on", false))
+                    applyExpiryScript(client, true);
+            } catch (Exception ignored) { }
 
             final String fName = name, fModel = model, fSerial = serial,
                     fVersion = version, fTime = time, fTz = timezone,
@@ -5320,6 +5329,149 @@ public class MainActivity extends Activity {
                 .setNegativeButton("မလုပ်တော့", null).show();
     }
 
+    // ---- Calendar expiry: validity starts at the first login ----
+    private static final String EXPIRY_MARK = "# MMV-EXPIRY";
+    private static final String EXPIRY_SCRIPT = EXPIRY_MARK + "\n"
+            + ":local u $user\n"
+            + ":local id [/ip hotspot user find where name=$u]\n"
+            + ":if ([:len $id] > 0) do={\n"
+            + ":local lu [/ip hotspot user get $id limit-uptime]\n"
+            + ":if ([/ip hotspot user get $id uptime] = 0s && $lu > 0s && "
+            + "[:len [/system scheduler find where name=(\"mmv-\" . $u)]] = 0) do={\n"
+            + ":local ev (\"/ip hotspot user disable [find name=\\\"\" . $u . \"\\\"]; "
+            + "/ip hotspot active remove [find user=\\\"\" . $u . \"\\\"]; "
+            + "/ip hotspot cookie remove [find user=\\\"\" . $u . \"\\\"]; "
+            + "/system scheduler remove [find name=\\\"mmv-\" . $u . \"\\\"]\")\n"
+            + "/system scheduler add name=(\"mmv-\" . $u) interval=$lu "
+            + "start-date=[/system clock get date] start-time=[/system clock get time] "
+            + "on-event=$ev comment=\"MMV expiry\"\n"
+            + "}\n}";
+
+    /** Adds (on) or removes (off) the first-login expiry script on every profile. */
+    private int applyExpiryScript(MikroTikClient client, boolean on) throws Exception {
+        int changed = 0;
+        for (Map<String, String> p : query(client, "/ip/hotspot/user/profile/print")) {
+            String cur = p.getOrDefault("on-login", "");
+            String id = p.get(".id");
+            if (on && !cur.contains(EXPIRY_MARK)) {
+                client.command("/ip/hotspot/user/profile/set", "=.id=" + id,
+                        "=on-login=" + EXPIRY_SCRIPT
+                                + (cur.isEmpty() ? "" : "\n" + cur));
+                changed++;
+            } else if (!on && cur.equals(EXPIRY_SCRIPT)) {
+                client.command("/ip/hotspot/user/profile/set", "=.id=" + id,
+                        "=on-login=");
+                changed++;
+            }
+        }
+        return changed;
+    }
+
+    private void expiryDialog() {
+        boolean on = prefs().getBoolean("expiry_on", false);
+        dlg().setTitle("ရက်စွဲနဲ့ သက်တမ်းကုန်စနစ်")
+                .setMessage((on ? "လက်ရှိ: ဖွင့်ထားပါတယ်\n\n" : "လက်ရှိ: ပိတ်ထားပါတယ်\n\n")
+                        + "ဘောက်ချာကို ပထမဆုံး login ဝင်တဲ့အချိန်ကစပြီး ရက်စွဲအတိုင်း "
+                        + "(ဥပမာ ၁ ရက် = ၂၄ နာရီ) ကုန်အောင် လုပ်ပါမယ်။ "
+                        + "အရင်သုံးပြီးသား ဘောက်ချာတွေကို မထိပါ။")
+                .setPositiveButton("ဖွင့်မယ်", (d, w) -> withClient("Script ထည့်နေပါတယ်",
+                        client -> {
+                            int n = applyExpiryScript(client, true);
+                            prefs().edit().putBoolean("expiry_on", true).apply();
+                            toast("✓ ပလန် " + n + " ခုမှာ ထည့်ပြီးပါပြီ");
+                        }))
+                .setNeutralButton("ပိတ်မယ်", (d, w) -> withClient("Script ဖြုတ်နေပါတယ်",
+                        client -> {
+                            applyExpiryScript(client, false);
+                            prefs().edit().putBoolean("expiry_on", false).apply();
+                            toast("ပိတ်ပြီးပါပြီ");
+                        }))
+                .setNegativeButton("မလုပ်တော့", null).show();
+    }
+
+    // ---- Daily usage per voucher (delta between refreshes, kept 60 days) ----
+    private static Map<String, Long> parseDay(String raw) {
+        Map<String, Long> m = new java.util.LinkedHashMap<>();
+        for (String p : raw.split(";")) {
+            int i = p.indexOf('=');
+            if (i > 0) m.put(p.substring(0, i), VoucherLogic.parseLong(p.substring(i + 1)));
+        }
+        return m;
+    }
+
+    private synchronized void recordDaily() {
+        SharedPreferences sp = getSharedPreferences("daily", MODE_PRIVATE);
+        SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        String key = "d:" + f.format(new Date());
+        Map<String, Long> today = parseDay(sp.getString(key, ""));
+        SharedPreferences.Editor e = sp.edit();
+        synchronized (allVouchers) {
+            for (Map<String, String> r : allVouchers) {
+                String code = r.getOrDefault("name", "");
+                if (code.isEmpty()) continue;
+                long total = VoucherLogic.parseLong(r.getOrDefault("bytes-in", "0"))
+                        + VoucherLogic.parseLong(r.getOrDefault("bytes-out", "0"));
+                String last = sp.getString("l:" + code, null);
+                if (last != null) {
+                    long lv = VoucherLogic.parseLong(last);
+                    long delta = total >= lv ? total - lv : total;
+                    if (delta > 0) today.put(code, today.getOrDefault(code, 0L) + delta);
+                }
+                e.putString("l:" + code, String.valueOf(total));
+            }
+        }
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, Long> en : today.entrySet())
+            sb.append(en.getKey()).append('=').append(en.getValue()).append(';');
+        e.putString(key, sb.toString());
+        long cutoff = System.currentTimeMillis() - 60L * 86400000L;
+        for (String k : sp.getAll().keySet()) {
+            if (!k.startsWith("d:")) continue;
+            try {
+                if (f.parse(k.substring(2)).getTime() < cutoff) e.remove(k);
+            } catch (Exception ignored) { }
+        }
+        e.commit();
+    }
+
+    private void dailyDialog() {
+        recordDaily();
+        SharedPreferences sp = getSharedPreferences("daily", MODE_PRIVATE);
+        List<String> days = new ArrayList<>();
+        for (String k : sp.getAll().keySet()) if (k.startsWith("d:")) days.add(k.substring(2));
+        java.util.Collections.sort(days, java.util.Collections.reverseOrder());
+        if (days.isEmpty()) {
+            toast("မှတ်တမ်း မရှိသေးပါ");
+            return;
+        }
+        String[] labels = new String[days.size()];
+        for (int i = 0; i < labels.length; i++) {
+            Map<String, Long> m = parseDay(sp.getString("d:" + days.get(i), ""));
+            long sum = 0;
+            for (long v : m.values()) sum += v;
+            labels[i] = days.get(i) + "  •  " + m.size() + " ကုဒ်  •  " + gbText(sum);
+        }
+        dlg().setTitle("ရက်စွဲအလိုက် သုံးစွဲမှု")
+                .setItems(labels, (d, i) -> dayDetail(days.get(i)))
+                .setNegativeButton("ပိတ်မယ်", null).show();
+    }
+
+    private void dayDetail(String day) {
+        Map<String, Long> m = parseDay(getSharedPreferences("daily", MODE_PRIVATE)
+                .getString("d:" + day, ""));
+        List<Map.Entry<String, Long>> list = new ArrayList<>(m.entrySet());
+        java.util.Collections.sort(list, (a, b) -> Long.compare(b.getValue(), a.getValue()));
+        long sum = 0;
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, Long> en : list) {
+            sum += en.getValue();
+            sb.append(en.getKey()).append("   ").append(gbText(en.getValue())).append('\n');
+        }
+        dlg().setTitle(day + "  •  " + list.size() + " ကုဒ်  •  " + gbText(sum))
+                .setMessage(sb.length() == 0 ? "မရှိပါ" : sb.toString())
+                .setPositiveButton("ပိတ်မယ်", null).show();
+    }
+
     private void shareSalesCsv() {
         StringBuilder sb = new StringBuilder("code,created,price\n");
         SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US);
@@ -5461,6 +5613,7 @@ public class MainActivity extends Activity {
     }
 
     private void updateCounts() {
+        recordDaily();
         updateSales();
         if (countPlan != null) countPlan.setText(String.valueOf(packages.size()));
         if (countVoucher != null) {
