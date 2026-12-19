@@ -8,14 +8,19 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Four Mobile Master hotspot portal themes (v3.6).
+ * Four Mobile Master hotspot portal themes (v6.2).
  * Pure Java (no Android deps) so the generated MikroTik pages are unit
  * testable. All CSS is inline — no CDN / external assets, works offline
  * inside the hotspot walled garden. Login keeps the RouterOS CHAP/MD5
  * flow ($(chap-id) / $(chap-challenge) + inline MD5, no external
  * md5.js dependency) and falls back to plain password (PAP) when
- * CHAP is not offered. Login shows ONE voucher-code field; JS fills
- * hidden username=password=code (voucher users are created that way).
+ * CHAP is not offered. Login shows ONLY the shop name, ONE
+ * voucher-code field and the Internet button (plus the RouterOS
+ * error message when present): no hint, WiFi chip, code label,
+ * services footer or plan/price. JS trims/uppercases the code, then
+ * fills hidden username=password=code (voucher users are created
+ * that way), so lowercase entry works for CHAP and PAP alike.
+ * Code/time/data details appear only on the status page.
  */
 public final class PortalThemes {
 
@@ -54,9 +59,7 @@ public final class PortalThemes {
                 + "border-radius:999px;background:var(--chip);"
                 + "border:1px solid var(--line);color:var(--accent);font-size:15px}"
                 + ".hint{color:var(--muted);font-size:16px;margin:14px 0 18px;line-height:1.6}"
-                + ".codeLabel{display:block;text-align:left;font-size:18px;"
-                + "font-weight:700;color:var(--title);margin:0 0 10px}"
-                + "input{width:100%;padding:17px;border-radius:16px;"
+                + "input{width:100%;margin-top:22px;padding:17px;border-radius:16px;"
                 + "border:2px solid var(--line);background:var(--input);color:var(--inputText);"
                 + "font-size:24px;font-weight:700;text-align:center;letter-spacing:4px;"
                 + "outline:none;text-transform:uppercase}"
@@ -67,7 +70,7 @@ public final class PortalThemes {
                 + "box-shadow:var(--shadow)}"
                 + ".btn:active{transform:scale(.98)}"
                 + ".err{background:rgba(239,68,68,.15);border:1px solid rgba(248,113,113,.6);"
-                + "color:var(--err);border-radius:14px;padding:12px;margin-bottom:16px;"
+                + "color:var(--err);border-radius:14px;padding:12px;margin-top:18px;"
                 + "font-size:16px}"
                 + ".info{margin-top:20px;text-align:left}"
                 + ".row{display:flex;justify-content:space-between;gap:16px;"
@@ -133,7 +136,7 @@ public final class PortalThemes {
 
 
     /** Marker written into every login page; used to verify upload. */
-    public static final String MARKER = "Mobile Master Portal v3.6";
+    public static final String MARKER = "Mobile Master Portal v6.2";
 
     /**
      * Inline MD5 (RFC 1321), byte-string semantics (charCode & 0xff) so
@@ -156,19 +159,27 @@ public final class PortalThemes {
 
     // ------------------------------------------------ upload targeting
 
-    /** " /flash/hotspot/ " -> "flash/hotspot"; empty -> "hotspot". */
+    /**
+     * Normalize an html-directory value: " /flash/hotspot/ " ->
+     * "flash/hotspot". An explicitly empty value ("" or "/") is the
+     * router ROOT and stays "" — it must never be rewritten to
+     * "hotspot", or the theme would land in a folder the hotspot
+     * does not serve. Only null (attribute absent from the profile
+     * row) falls back to the RouterOS default "hotspot".
+     */
     public static String normalizeDir(String dir) {
         if (dir == null) return "hotspot";
         String d = dir.trim().replace('\\', '/');
         while (d.contains("//")) d = d.replace("//", "/");
         while (d.startsWith("/")) d = d.substring(1);
         while (d.endsWith("/")) d = d.substring(0, d.length() - 1);
-        return d.isEmpty() ? "hotspot" : d;
+        return d;
     }
 
+    /** uploadPath("", "login.html") -> "login.html" (router root). */
     public static String uploadPath(String dir, String file) {
-        if (dir != null && dir.trim().isEmpty()) return file; // router root
-        return normalizeDir(dir) + "/" + file;
+        String d = normalizeDir(dir);
+        return d.isEmpty() ? file : d + "/" + file;
     }
 
     /**
@@ -177,8 +188,16 @@ public final class PortalThemes {
      * profiles (/ip/hotspot/profile print: name, html-directory).
      * v3.2 took the FIRST profile only, which may be an unused default
      * profile while the live server serves another directory — the
-     * customer then still saw the default MikroTik page. If no server
-     * is enabled, fall back to every profile directory.
+     * customer then still saw the default MikroTik page. Exactly the
+     * directories referenced by enabled servers are returned (a
+     * profile html-directory="" yields "" = router root). If an
+     * enabled server references a profile that is not in the profile
+     * list, its directory is unknown: return only the directories
+     * that did resolve (possibly none) instead of guessing
+     * "hotspot" and overwriting an unreferenced folder. With no
+     * enabled server, fall back to directories referenced by
+     * disabled servers, then to every profile directory, then to
+     * the RouterOS default "hotspot" when nothing is known at all.
      */
     public static List<String> htmlDirectories(
             List<Map<String, String>> servers,
@@ -192,26 +211,44 @@ public final class PortalThemes {
             }
         }
         Set<String> dirs = new LinkedHashSet<>();
+        Set<String> disabledDirs = new LinkedHashSet<>();
+        boolean sawEnabled = false;
         if (servers != null) {
             for (Map<String, String> srv : servers) {
                 if (srv == null) continue;
-                if ("yes".equals(srv.getOrDefault("disabled", "no"))) continue;
+                String disabled = srv.getOrDefault("disabled", "no");
+                boolean off = "yes".equals(disabled)
+                        || "true".equals(disabled);
                 String dir = byProfile.get(srv.getOrDefault("profile", ""));
-                dirs.add(dir == null ? "hotspot" : dir);
+                if (off) {
+                    if (dir != null) disabledDirs.add(dir);
+                } else {
+                    sawEnabled = true;
+                    if (dir != null) dirs.add(dir);
+                }
             }
         }
-        if (dirs.isEmpty()) dirs.addAll(byProfile.values());
-        if (dirs.isEmpty()) dirs.add("hotspot");
+        if (dirs.isEmpty() && !sawEnabled) dirs.addAll(disabledDirs);
+        if (dirs.isEmpty() && !sawEnabled) dirs.addAll(byProfile.values());
+        if (dirs.isEmpty() && !sawEnabled) dirs.add("hotspot");
         return new ArrayList<>(dirs);
     }
 
     /**
      * Resolve configured html-directories to the real file paths on
-     * this router. On flash devices the profile says "hotspot" but
+     * this router, exactly ONE actual directory per configured
+     * directory. On flash devices the profile says "hotspot" but
      * files live in "flash/hotspot"; uploading to "hotspot/login.html"
      * then creates a folder the hotspot never serves. Existing
-     * login.html locations reveal the truth: prefer an existing dir
-     * equal to, or ending with, the configured directory.
+     * login.html locations reveal the truth, but a backup copy (e.g.
+     * "backup/hotspot/login.html" next to "flash/hotspot/login.html")
+     * must never be overwritten too: prefer an existing directory
+     * matching the configured html-directory exactly, then
+     * "flash/<dir>", then a single suffix match; if several suffix
+     * matches remain, pick one deterministically (non-"backup"
+     * paths first, then shallower, then lexicographic). A configured
+     * root ("") stays root. Empty/null input returns an empty list
+     * rather than guessing a directory to overwrite.
      */
     public static List<String> actualDirs(List<String> htmlDirs,
                                           List<String> existingFiles) {
@@ -233,19 +270,41 @@ public final class PortalThemes {
         Set<String> out = new LinkedHashSet<>();
         if (htmlDirs != null) {
             for (String raw : htmlDirs) {
-                String dir = normalizeDir(raw);
-                boolean matched = false;
-                for (String actual : existingLoginDirs) {
-                    if (actual.equals(dir) || actual.endsWith("/" + dir)) {
-                        out.add(actual);
-                        matched = true;
-                    }
-                }
-                if (!matched) out.add(dir);
+                out.add(resolveActualDir(normalizeDir(raw),
+                        existingLoginDirs));
             }
         }
-        if (out.isEmpty()) out.add("hotspot");
         return new ArrayList<>(out);
+    }
+
+    private static String resolveActualDir(String dir,
+                                           List<String> existingLoginDirs) {
+        if (existingLoginDirs.contains(dir)) return dir;
+        if (dir.isEmpty()) return ""; // explicit root: never guess a subdir
+        List<String> suffix = new ArrayList<>();
+        for (String actual : existingLoginDirs) {
+            if (actual.endsWith("/" + dir)) suffix.add(actual);
+        }
+        if (suffix.isEmpty()) return dir;
+        String flash = "flash/" + dir;
+        if (suffix.contains(flash)) return flash;
+        if (suffix.size() == 1) return suffix.get(0);
+        suffix.sort((a, b) -> {
+            int byBackup = Boolean.compare(hasBackupSegment(a),
+                    hasBackupSegment(b));
+            if (byBackup != 0) return byBackup;
+            int byDepth = Integer.compare(a.split("/").length,
+                    b.split("/").length);
+            return byDepth != 0 ? byDepth : a.compareTo(b);
+        });
+        return suffix.get(0);
+    }
+
+    private static boolean hasBackupSegment(String dir) {
+        for (String seg : dir.split("/")) {
+            if (seg.equalsIgnoreCase("backup")) return true;
+        }
+        return false;
     }
 
     /** RouterOS /file size: "1234", "1.2KiB", "3MiB" -> bytes, -1 unknown. */
@@ -266,10 +325,52 @@ public final class PortalThemes {
         }
     }
 
-    /** True when fetched/file content is our Mobile Master portal. */
+    /**
+     * True when fetched/file content is our Mobile Master portal:
+     * the current MARKER comment, or a pre-v6.2 page (recognised by
+     * the old branding + code label) so an old install is still
+     * detected — e.g. to avoid backing it up as the "default" page.
+     */
     public static boolean hasMarker(String content) {
-        return content != null && content.contains("Mobile Master")
-                && content.contains("ဘောက်ချာ Code");
+        return content != null && (content.contains(MARKER)
+                || (content.contains("Mobile Master")
+                        && content.contains("ဘောက်ချာ Code")));
+    }
+
+    /**
+     * Verify uploaded file content against what was sent: true only
+     * when actual equals expected after normalising line endings
+     * (CRLF/CR -> LF), stripping a BOM and trimming outer whitespace.
+     * Exact equality implies marker, length and hash all match, so a
+     * truncated or stale file fails. Use for /file contents read
+     * back after upload; for the HTTP-served login page (RouterOS
+     * substitutes $(...) variables, so it never equals the template)
+     * use hasMarker instead. If /file contents come back truncated,
+     * combine hasMarker(contents) with
+     * parseFileSize(size) == utf8ByteLength(expected).
+     */
+    public static boolean contentMatches(String expected, String actual) {
+        if (expected == null || actual == null) return false;
+        String e = normalizeContent(expected);
+        String a = normalizeContent(actual);
+        return !e.isEmpty() && e.equals(a);
+    }
+
+    private static String normalizeContent(String content) {
+        String c = content.replace("\r\n", "\n").replace('\r', '\n');
+        if (c.startsWith("\uFEFF")) c = c.substring(1);
+        return c.trim();
+    }
+
+    /**
+     * Expected /file size in bytes for content uploaded as UTF-8
+     * (Burmese text is multi-byte, so this is not String.length()).
+     * -1 for null. Compare with parseFileSize(size) to verify an
+     * upload landed complete even when contents are not read back.
+     */
+    public static int utf8ByteLength(String content) {
+        if (content == null) return -1;
+        return content.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
     }
 
     private PortalThemes() { }
@@ -278,46 +379,77 @@ public final class PortalThemes {
         return Math.max(0, Math.min(THEMES.length - 1, idx));
     }
 
+    /**
+     * Escape user-supplied shop/WiFi names for HTML text/attributes.
+     * Also encodes "$" so a name like "$(error)" cannot inject a
+     * RouterOS hotspot variable into the served page.
+     */
     static String esc(String s) {
         if (s == null) return "";
         return s.replace("&", "&amp;").replace("<", "&lt;")
-                .replace(">", "&gt;").replace("\"", "&quot;");
+                .replace(">", "&gt;").replace("\"", "&quot;")
+                .replace("'", "&#39;").replace("$", "&#36;");
+    }
+
+    private static String shopDisplay(String shop) {
+        return shop == null || shop.trim().isEmpty()
+                ? "Mobile Master" : shop.trim();
     }
 
     private static String head(Theme t, String title, String shop,
                                String wifi, String extra) {
-        return "<!DOCTYPE html><html lang=\"my\"><head><meta charset=\"utf-8\">"
+        return head(t, title, shop, wifi, extra, false);
+    }
+
+    /**
+     * Page head + card opening. The login variant (minimal=true)
+     * shows ONLY the shop name: no logo, Burmese subtitle or WiFi
+     * chip. Post-login pages keep the fuller branding header.
+     */
+    private static String head(Theme t, String title, String shop,
+                               String wifi, String extra, boolean minimal) {
+        String open = "<!DOCTYPE html><html lang=\"my\"><head><meta charset=\"utf-8\">"
                 + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-                + "<title>" + esc(title) + " — " + esc(shop) + "</title>"
+                + "<title>" + esc(title) + " — " + esc(shopDisplay(shop)) + "</title>"
                 + extra + "<style>" + t.css + "</style></head><body>"
-                + "<div class=\"card\"><div class=\"logo\">📱</div>"
+                + "<div class=\"card\">";
+        if (minimal) {
+            return open + "<h1>" + esc(shopDisplay(shop)) + "</h1>";
+        }
+        return open + "<div class=\"logo\">📱</div>"
                 + "<h1>Mobile <span>Master</span></h1>"
                 + "<div class=\"mm\">မိုဘိုင်း မာစတာ</div>"
                 + "<div class=\"wifi\">🛜 " + esc(wifi) + "</div>";
     }
 
-    /** Footer only — v3.6: NO plan names / prices on any portal page. */
+    /** Services footer for post-login pages; never on the login page. */
     private static String foot(String shop) {
         return "<div class=\"foot\">ဖုန်းရောင်း • ဖုန်းပြင် • ပစ္စည်းများ • "
                 + "ငွေလွှဲ/ငွေထုတ်<br>"
-                + esc(shop) + " မှ ကြိုဆိုပါတယ် 🙏</div>"
+                + esc(shopDisplay(shop)) + " မှ ကြိုဆိုပါတယ် 🙏</div>"
                 + "</div></body></html>";
+    }
+
+    /** Card/page closing with no footer (login page). */
+    private static String closePage() {
+        return "</div></body></html>";
     }
 
     public static String loginHtml(int themeIdx, String shop, String wifi,
                                    List<String[]> plans) {
         Theme t = THEMES[clampTheme(themeIdx)];
-        return head(t, "WiFi Login", shop, wifi, "")
+        // Login page: shop name + ONE code field + Internet button
+        // only (error area appears only when RouterOS sets $(error)).
+        // wifi/plans are deliberately not shown here.
+        return head(t, "WiFi Login", shop, wifi, "", true)
                 + "<!-- " + MARKER + " -->"
-                + "<p class=\"hint\">ဘောက်ချာပေါ်က Code ကို ထည့်ပြီး<br>"
-                + "Internet စသုံးလိုက်ပါ</p>"
                 + "$(if error)<div class=\"err\" id=\"err\">⚠ $(error)</div>$(endif)"
                 + "<form name=\"login\" action=\"$(link-login-only)\" method=\"post\""
                 + " onsubmit=\"return doLogin()\">"
                 + "<input type=\"hidden\" name=\"dst\" value=\"$(link-orig)\">"
                 + "<input type=\"hidden\" name=\"popup\" value=\"true\">"
-                + "<label class=\"codeLabel\" for=\"code\">ဘောက်ချာ Code ထည့်ပါ</label>"
                 + "<input id=\"code\" type=\"text\" placeholder=\"CODE\""
+                + " aria-label=\"ဘောက်ချာ Code\""
                 + " autocomplete=\"one-time-code\" autocapitalize=\"characters\""
                 + " autocorrect=\"off\" spellcheck=\"false\" required>"
                 + "<input type=\"hidden\" name=\"username\">"
@@ -326,9 +458,12 @@ public final class PortalThemes {
                 + "</form>"
                 + "<script>" + MD5_JS
                 + "function doLogin(){"
+                // Trim/remove whitespace AND uppercase before the code
+                // is used as username, PAP password or CHAP MD5 input,
+                // so a lowercase-typed code still matches the voucher.
                 + "var c=document.getElementById('code').value"
-                + ".replace(/\\s+/g,'');"
-                + "if(!c){alert('ဘောက်ချာ Code ထည့်ပါ');"
+                + ".replace(/\\s+/g,'').toUpperCase();"
+                + "if(!c){alert('Code ထည့်ပါ');"
                 + "document.getElementById('code').focus();return false;}"
                 + "document.login.username.value=c;"
                 + "$(if chap-id)"
@@ -347,7 +482,7 @@ public final class PortalThemes {
                 + "else if(m.indexOf('uptime limit')>=0||m.indexOf('traffic limit')>=0)"
                 + "e.textContent='⚠ ဒီ Code သက်တမ်း / Data ကုန်သွားပါပြီ။ အသစ် ဝယ်ပါ။';"
                 + "})();</script>"
-                + foot(shop);
+                + closePage();
     }
 
     private static String simpleHtml(int themeIdx, String heading, String body,
@@ -404,7 +539,7 @@ public final class PortalThemes {
     /** All hotspot pages for one theme, ready to upload. */
     public static Map<String, String> files(int themeIdx, String shop,
                                             String wifi, List<String[]> plans) {
-        // plans argument kept for call-site compatibility; v3.6 portal
+        // plans argument kept for call-site compatibility; portal
         // pages deliberately show no plan names or prices anywhere.
         Map<String, String> files = new LinkedHashMap<>();
         files.put("login.html", loginHtml(themeIdx, shop, wifi, plans));

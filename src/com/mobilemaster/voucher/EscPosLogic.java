@@ -57,6 +57,10 @@ public final class EscPosLogic {
     public static List<String[]> receiptLines(int design, String shopWifi,
             String plan, String user, String pass, String wifi) {
         int d = clampDesign(design);
+        // Null-safe: a missing shop/user/wifi string renders as empty
+        // text instead of crashing the print flow.
+        if (shopWifi == null) shopWifi = "";
+        if (user == null) user = "";
         boolean separate = pass != null && !pass.isEmpty();
         List<String[]> lines = new ArrayList<>();
         // Show the network name only when it adds something the shop line lacks.
@@ -108,7 +112,16 @@ public final class EscPosLogic {
     public static List<byte[]> rasterChunks(int[] pixels, int width, int height) {
         List<byte[]> chunks = new ArrayList<>();
         if (pixels == null || width <= 0 || height <= 0) return chunks;
-        int bytesPerRow = (width + 7) / 8;
+        // GS v 0 carries bytes-per-row in 16 bits; anything wider
+        // cannot be encoded (and would overflow the row math).
+        long bytesPerRowLong = ((long) width + 7) / 8;
+        if (bytesPerRowLong > 0xFFFF) return chunks;
+        int bytesPerRow = (int) bytesPerRowLong;
+        // Short pixel array: clamp to the rows actually present
+        // instead of reading past the end.
+        int availableRows = pixels.length / width;
+        if (height > availableRows) height = availableRows;
+        if (height <= 0) return chunks;
         for (int y0 = 0; y0 < height; y0 += CHUNK_ROWS) {
             int rows = Math.min(CHUNK_ROWS, height - y0);
             ByteArrayOutputStream out =
@@ -124,7 +137,8 @@ public final class EscPosLogic {
                     int b = 0;
                     for (int bit = 0; bit < 8; bit++) {
                         int x = bx * 8 + bit;
-                        if (x < width && isBlack(pixels[y * width + x])) {
+                        if (x < width && isBlack(
+                                pixels[(int) ((long) y * width + x)])) {
                             b |= (0x80 >> bit);
                         }
                     }

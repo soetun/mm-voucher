@@ -36,8 +36,9 @@ public class UnitTest {
         if (!resp.equals("00241da92759fb55648e1e3438e4db7434"))
             throw new AssertionError("legacy login response " + resp);
         System.out.println("legacy login response OK " + resp);
+        // v6.2: saved IP first, then gateway, then known defaults
         java.util.List<String> c=DiscoveryLogic.candidates("10.10.10.1","192.168.88.1",java.util.Arrays.asList("10.10.10.250"));
-        if(!c.get(0).equals("10.10.10.1")||!c.get(1).equals("192.168.88.1")) throw new AssertionError("candidates "+c);
+        if(!c.get(0).equals("192.168.88.1")||!c.get(1).equals("10.10.10.1")) throw new AssertionError("candidates saved-first "+c);
         if(c.contains("10.10.10.250")) throw new AssertionError("own ip in candidates");
         if(c.indexOf("192.168.100.1") < c.indexOf("192.168.88.1")) throw new AssertionError("legacy demoted "+c);
         java.util.List<String> c2=DiscoveryLogic.candidates("192.168.1.1","",java.util.Arrays.asList("192.168.1.50"));
@@ -48,8 +49,8 @@ public class UnitTest {
         if(!DiscoveryLogic.classify("timeout").contains("timeout")) throw new AssertionError("classify timeout");
         // v2.0: real diagnostic — phone 10.10.10.250, gateway 10.10.10.1
         java.util.List<String> c3=DiscoveryLogic.candidates("10.10.10.1","192.168.88.1",java.util.Arrays.asList("[10.10.10.250]"));
-        if(!c3.get(0).equals("10.10.10.1")) throw new AssertionError("gateway first "+c3);
-        if(!c3.get(1).equals("192.168.88.1")) throw new AssertionError("main LAN second "+c3);
+        if(!c3.get(0).equals("192.168.88.1")) throw new AssertionError("saved first "+c3);
+        if(!c3.get(1).equals("10.10.10.1")) throw new AssertionError("gateway second "+c3);
         if(c3.contains("10.10.10.250")) throw new AssertionError("own ip "+c3);
         java.util.List<String> hosts=DiscoveryLogic.subnetHosts("[10.10.10.250]","10.10.10.1");
         if(hosts.size()!=253) throw new AssertionError("subnet size "+hosts.size());
@@ -82,16 +83,23 @@ public class UnitTest {
             throw new AssertionError("burmese decimal");
         if (PlanLogic.parseIntOrNull("") != null || PlanLogic.parseIntOrNull("abc") != null)
             throw new AssertionError("invalid int must be null");
-        // profile naming: spaces do not collide, Burmese falls back safely
-        if (!PlanLogic.profileNameFor("1 day","1d",3000).equals("1-day"))
-            throw new AssertionError("space profile "+PlanLogic.profileNameFor("1 day","1d",3000));
+        // profile naming v6.2: exact safe names unchanged, everything
+        // else gets sanitized base + 8-hex hash so names never collide
+        String spaceProfile = PlanLogic.profileNameFor("1 day","1d",3000);
+        if (!spaceProfile.startsWith("1-day-") || !PlanLogic.isSafeProfile(spaceProfile)
+                || !spaceProfile.substring(6).matches("[0-9a-f]{8}"))
+            throw new AssertionError("space profile "+spaceProfile);
         if (!PlanLogic.profileNameFor("1day","1d",3000).equals("1day"))
             throw new AssertionError("plain profile");
+        if (!PlanLogic.profileNameFor("2000","1d",2000).equals("2000"))
+            throw new AssertionError("numeric profile unchanged");
         String mm = PlanLogic.profileNameFor("တရက် အထူး","1d",3000);
-        if (!mm.startsWith("MM-Custom-1d-3000-") || !PlanLogic.isSafeProfile(mm))
+        if (!mm.startsWith("MM-Custom-1d-3000-") || !PlanLogic.isSafeProfile(mm)
+                || !mm.substring(mm.length()-8).matches("[0-9a-f]{8}"))
             throw new AssertionError("burmese profile fallback "+mm);
-        if (!PlanLogic.profileNameFor("  7days!! ","7d",5000).equals("7days"))
-            throw new AssertionError("sanitize profile");
+        String punct = PlanLogic.profileNameFor("  7days!! ","7d",5000);
+        if (!punct.startsWith("7days-") || !PlanLogic.isSafeProfile(punct))
+            throw new AssertionError("sanitize profile "+punct);
         // rate-limit formatting incl. decimal speed via k
         if (!PlanLogic.rateLimit(5).equals("5M/5M")) throw new AssertionError("rate 5");
         if (!PlanLogic.rateLimit(2.5).equals("2500k/2500k")) throw new AssertionError("rate 2.5");
@@ -175,9 +183,8 @@ public class UnitTest {
             logins.add(login);
             for (String need : new String[]{"$(link-login-only)", "$(link-orig)",
                     "$(chap-id)", "$(chap-challenge)", "$(if error)", "$(error)",
-                    "hexMD5", "function hexMD5", "Mobile", "Master", "မိုဘိုင်း မာစတာ",
-                    "Internet သုံးမယ်",
-                    "ဖုန်းရောင်း", "ငွေလွှဲ/ငွေထုတ်"})
+                    "hexMD5", "function hexMD5", "Mobile", "Master",
+                    "Internet သုံးမယ်"})
                 if (!login.contains(need))
                     throw new AssertionError("theme "+i+" login missing "+need);
             for (String bad : new String[]{"http://", "https://", "cdn"})
@@ -221,7 +228,7 @@ public class UnitTest {
                     "Please log in to use the internet"})
                 if (login.contains(bad))
                     throw new AssertionError("theme "+i+" must not contain "+bad);
-            for (String need : new String[]{"ဘောက်ချာ Code ထည့်ပါ",
+            for (String need : new String[]{"ဘောက်ချာ Code", ".toUpperCase()",
                     "id=\"code\"", "name=\"username\"", "name=\"password\"",
                     "document.login.username.value=c",
                     "document.login.password.value=c",
@@ -237,7 +244,7 @@ public class UnitTest {
         // normalizeDir / uploadPath
         if (!PortalThemes.normalizeDir(" /flash/hotspot/ ").equals("flash/hotspot"))
             throw new AssertionError("normalize flash");
-        if (!PortalThemes.normalizeDir("").equals("hotspot")
+        if (!PortalThemes.normalizeDir("").equals("")
                 || !PortalThemes.normalizeDir(null).equals("hotspot"))
             throw new AssertionError("normalize default");
         if (!PortalThemes.normalizeDir("custom//dir/").equals("custom/dir"))
@@ -382,16 +389,27 @@ public class UnitTest {
             throw new AssertionError("status online");
         if (VoucherLogic.status(vrows.get(5), printedSet, onlineSet) != VoucherLogic.EXPIRED)
             throw new AssertionError("expired wins over online");
+        // v6.2: disabled but never used is NOT expired; disabled+used is
+        if (VoucherLogic.status(vrows.get(6), printedSet, onlineSet) != VoucherLogic.UNUSED)
+            throw new AssertionError("disabled unused must not be expired");
+        if (VoucherLogic.status(row.apply(new String[]{"name","DISUSED",
+                "disabled","yes","uptime","2h","limit-uptime","1d"}),
+                printedSet, onlineSet) != VoucherLogic.EXPIRED)
+            throw new AssertionError("disabled used is expired");
+        // counts() folds PRINTED into UNUSED (chip semantics, matches
+        // filter UNUSED including printed): raw UNUSED=2 (UNUSED1 +
+        // DISABLED1), PRINTED=1, so chip UNUSED=3; EXPIRED=3.
         int[] vc = VoucherLogic.counts(vrows, printedSet, onlineSet);
-        if (vc[VoucherLogic.UNUSED] != 1 || vc[VoucherLogic.PRINTED] != 1
+        if (vc[VoucherLogic.UNUSED] != 3 || vc[VoucherLogic.PRINTED] != 1
                 || vc[VoucherLogic.IN_USE] != 1 || vc[VoucherLogic.ONLINE] != 1
-                || vc[VoucherLogic.EXPIRED] != 4)
+                || vc[VoucherLogic.EXPIRED] != 3)
             throw new AssertionError("voucher counts "+java.util.Arrays.toString(vc));
         if (VoucherLogic.filter(vrows, VoucherLogic.ALL, null, null, "",
                 printedSet, onlineSet).size() != 8)
             throw new AssertionError("filter all");
+        // UNUSED chip includes printed: UNUSED1 + PRINTED1 on plan 1day
         if (VoucherLogic.filter(vrows, VoucherLogic.UNUSED, "1day", null, "",
-                printedSet, onlineSet).size() != 1)
+                printedSet, onlineSet).size() != 2)
             throw new AssertionError("filter unused+plan");
         if (VoucherLogic.filter(vrows, VoucherLogic.ALL, null, "2026-12-13", "",
                 printedSet, onlineSet).size() != 1)
@@ -625,6 +643,236 @@ public class UnitTest {
         if (bigCodeSize <= classicCodeSize)
             throw new AssertionError("big code must be larger");
         System.out.println("v3.9 voucher designs OK");
+
+        // ---- v6.2 validity / 1 code = 1 device ----
+        if (!ValidityLogic.MARKER.equals("MMV2 VAL=")
+                || !ValidityLogic.DEVICE_MARKER.equals("MMV2 DEV=1")
+                || !ValidityLogic.CHECKER_NAME.equals("mmv2-check")
+                || !ValidityLogic.SCRIPT_BEGIN.equals("# MMV2-BEGIN")
+                || !ValidityLogic.SCRIPT_END.equals("# MMV2-END")
+                || !ValidityLogic.OLD_EXPIRY_MARK.equals("# MMV-EXPIRY"))
+            throw new AssertionError("validity constants");
+        // comment markers: validity vs device-only
+        String valComment = ValidityLogic.voucherComment(
+                3000, "2026-12-19 10:00", "1d", true);
+        if (!valComment.equals("MM 3000 2026-12-19 10:00 MMV2 VAL=86400"))
+            throw new AssertionError("val comment "+valComment);
+        String devComment = ValidityLogic.voucherComment(
+                3000, "2026-12-19 10:00", "1d", false);
+        if (!devComment.equals("MM 3000 2026-12-19 10:00 MMV2 DEV=1"))
+            throw new AssertionError("dev comment "+devComment);
+        // validity mode but unparseable limit -> still DEV marker
+        if (!ValidityLogic.voucherComment(3000, "b", "", true)
+                .endsWith(" MMV2 DEV=1")
+                || !ValidityLogic.voucherComment(3000, "b", "0d", true)
+                .endsWith(" MMV2 DEV=1"))
+            throw new AssertionError("val fallback to dev");
+        if (!ValidityLogic.isMarked(valComment)
+                || !ValidityLogic.isMarked(devComment)
+                || ValidityLogic.isMarked("MM 3000 2026-12-13")
+                || ValidityLogic.isMarked(null))
+            throw new AssertionError("isMarked");
+        if (ValidityLogic.validitySeconds("3m") != 180
+                || ValidityLogic.validitySeconds("2h") != 7200
+                || ValidityLogic.validitySeconds("24h") != 86400
+                || ValidityLogic.validitySeconds("30d") != 2592000
+                || ValidityLogic.validitySeconds("1w") != 604800
+                || ValidityLogic.validitySeconds("abc") != 0
+                || ValidityLogic.validitySeconds(null) != 0
+                || ValidityLogic.validitySeconds("0d") != 0)
+            throw new AssertionError("validitySeconds");
+        // EXP extraction / wall text / clock year both formats
+        String expComment = valComment + " EXP=1766188800";
+        if (ValidityLogic.expiryEpoch(expComment) != 1766188800L
+                || ValidityLogic.expiryEpoch(valComment) != 0
+                || ValidityLogic.expiryEpoch(null) != 0
+                || ValidityLogic.expiryEpoch("MM 1 b EXP=abc") != 0)
+            throw new AssertionError("expiryEpoch");
+        if (ValidityLogic.expiryWallText(expComment).isEmpty()
+                || !ValidityLogic.expiryWallText(valComment).isEmpty())
+            throw new AssertionError("expiryWallText");
+        if (ValidityLogic.clockYear("2026-12-19") != 2026
+                || ValidityLogic.clockYear("dec/19/2026") != 2026
+                || ValidityLogic.clockYear(null) != 0
+                || ValidityLogic.clockYear("junk") != 0)
+            throw new AssertionError("clockYear");
+        if (!ValidityLogic.oldSchedulerName("ABC123").equals("mmv-ABC123"))
+            throw new AssertionError("oldSchedulerName");
+        // script contents: markers fence, both markers handled, MAC bind,
+        // checker only removes VAL users past EXP
+        String onLogin = ValidityLogic.ON_LOGIN_SCRIPT;
+        if (!onLogin.startsWith(ValidityLogic.SCRIPT_BEGIN + "\n")
+                || !onLogin.endsWith("\n" + ValidityLogic.SCRIPT_END)
+                || !onLogin.contains(ValidityLogic.MARKER)
+                || !onLogin.contains(ValidityLogic.DEVICE_MARKER)
+                || !onLogin.contains("mac-address=$\"mac-address\"")
+                || !onLogin.contains(" EXP=")
+                || !onLogin.contains("/ip hotspot active remove")
+                || !onLogin.contains("/ip hotspot cookie remove")
+                || !onLogin.contains("/ip hotspot user remove"))
+            throw new AssertionError("on-login script contents");
+        String checker = ValidityLogic.CHECKER_SCRIPT;
+        if (!checker.contains(ValidityLogic.MARKER)
+                || checker.contains(ValidityLogic.DEVICE_MARKER)
+                || !checker.contains("/ip hotspot user remove"))
+            throw new AssertionError("checker script contents");
+        // merge/strip preserving the owner's prior script exactly
+        String prior = ":log info \"owner script\"\n:local x 1";
+        String merged = ValidityLogic.mergeScript(prior);
+        if (!merged.equals(prior + "\n" + onLogin))
+            throw new AssertionError("merge appends after prior");
+        if (!ValidityLogic.stripScript(merged).equals(prior))
+            throw new AssertionError("strip restores prior exactly");
+        if (!ValidityLogic.mergeScript(merged).equals(merged))
+            throw new AssertionError("merge idempotent");
+        if (!ValidityLogic.mergeScript("").equals(onLogin)
+                || !ValidityLogic.mergeScript(null).equals(onLogin)
+                || !ValidityLogic.stripScript(onLogin).equals("")
+                || !ValidityLogic.stripScript(null).equals("")
+                || !ValidityLogic.stripScript(prior).equals(prior))
+            throw new AssertionError("merge/strip empty cases");
+        // old v6.1 expiry script (prepended) removed, prior preserved
+        String oldScript = "# MMV-EXPIRY\n"
+                + ":local u $user\n"
+                + ":local id [/ip hotspot user find where name=$u]\n"
+                + ":if ([:len $id] > 0) do={\n"
+                + ":local lu [/ip hotspot user get $id limit-uptime]\n"
+                + ":if ([/ip hotspot user get $id uptime] = 0s) do={\n"
+                + "/system scheduler add name=(\"mmv-\" . $u) interval=$lu\n"
+                + "}\n}";
+        if (!ValidityLogic.stripScript(oldScript + "\n" + prior).equals(prior))
+            throw new AssertionError("strip old expiry keeps prior");
+        if (!ValidityLogic.stripScript(oldScript).equals(""))
+            throw new AssertionError("strip old expiry alone");
+        String migrated = ValidityLogic.mergeScript(oldScript + "\n" + prior);
+        if (migrated.contains(ValidityLogic.OLD_EXPIRY_MARK)
+                || !migrated.equals(prior + "\n" + onLogin))
+            throw new AssertionError("merge migrates old expiry");
+        // old expiry + existing MMV2 together
+        if (!ValidityLogic.stripScript(oldScript + "\n" + prior + "\n" + onLogin)
+                .equals(prior))
+            throw new AssertionError("strip old+mmv2 keeps prior");
+        System.out.println("v6.2 validity logic OK");
+
+        // ---- v6.2 profile name collisions ----
+        if (PlanLogic.profileNameFor("A B","1d",3000)
+                .equals(PlanLogic.profileNameFor("A-B","1d",3000)))
+            throw new AssertionError("A B vs A-B must differ");
+        if (!PlanLogic.profileNameFor("A-B","1d",3000).equals("A-B"))
+            throw new AssertionError("exact safe A-B unchanged");
+        String longA = PlanLogic.profileNameFor(
+                "abcdefghijklmnopqrstuvwxyz0123456789AAAA","1d",3000);
+        String longB = PlanLogic.profileNameFor(
+                "abcdefghijklmnopqrstuvwxyz0123456789BBBB","1d",3000);
+        if (longA.equals(longB) || longA.length() > 32 || longB.length() > 32
+                || !PlanLogic.isSafeProfile(longA)
+                || !PlanLogic.isSafeProfile(longB))
+            throw new AssertionError("long names differing after 32: "
+                    + longA + " / " + longB);
+        String mmA = PlanLogic.profileNameFor("တရက်","1d",3000);
+        String mmB = PlanLogic.profileNameFor("နှစ်ရက်","1d",3000);
+        if (mmA.equals(mmB) || !mmA.startsWith("MM-Custom-")
+                || !mmA.substring(mmA.length()-8).matches("[0-9a-f]{8}")
+                || !PlanLogic.isSafeProfile(mmA))
+            throw new AssertionError("burmese-only names "+mmA+" / "+mmB);
+        if (!PlanLogic.profileNameFor("1 day","1d",3000)
+                .equals(PlanLogic.profileNameFor("1 day","1d",3000)))
+            throw new AssertionError("profile name stable");
+        System.out.println("v6.2 profile collisions OK");
+
+        // ---- v6.2 sales summary ----
+        java.util.Set<String> soldPrinted = new java.util.HashSet<>(
+                java.util.Arrays.asList("PRINTED1"));
+        java.util.List<java.util.Map<String,String>> saleRows =
+                java.util.Arrays.asList(
+            // unsold unused unprinted stock: not counted
+            row.apply(new String[]{"name","STOCK1","uptime","0s",
+                    "bytes-in","0","bytes-out","0",
+                    "comment","MM 3000 2026-12-19"}),
+            // printed but unused: sold
+            row.apply(new String[]{"name","PRINTED1","uptime","0s",
+                    "bytes-in","0","bytes-out","0",
+                    "comment","MM 3000 2026-12-19"}),
+            // used, not printed: sold
+            row.apply(new String[]{"name","USED1","uptime","1h",
+                    "comment","MM 2000 2026-12-19"}),
+            // same row twice: counts once
+            row.apply(new String[]{"name","USED1","uptime","1h",
+                    "comment","MM 2000 2026-12-19"}),
+            // code name reused in a new batch: counts again
+            row.apply(new String[]{"name","USED1","uptime","30m",
+                    "comment","MM 2000 2026-12-20"}),
+            // online right now: sold
+            row.apply(new String[]{"name","ONLINE9","uptime","0s",
+                    "_online","yes","comment","MM 5000 2026-12-19"}));
+        long[] sales = VoucherLogic.salesSummary(saleRows, soldPrinted);
+        if (sales[0] != 4 || sales[1] != 12000)
+            throw new AssertionError("salesSummary "
+                    + java.util.Arrays.toString(sales));
+        long[] noSales = VoucherLogic.salesSummary(null, null);
+        if (noSales[0] != 0 || noSales[1] != 0)
+            throw new AssertionError("salesSummary null");
+        long[] stockOnly = VoucherLogic.salesSummary(
+                java.util.Arrays.asList(saleRows.get(0)), null);
+        if (stockOnly[0] != 0 || stockOnly[1] != 0)
+            throw new AssertionError("unsold stock not income");
+        System.out.println("v6.2 sales summary OK");
+
+        // ---- v6.2 duplicate trap + binding server ----
+        if (!VoucherLogic.isDuplicateTrap(
+                    "failure: already have user with this name")
+                || VoucherLogic.isDuplicateTrap(
+                    "failure: already have user profile with this name")
+                || VoucherLogic.isDuplicateTrap("already exists")
+                || VoucherLogic.isDuplicateTrap(null))
+            throw new AssertionError("duplicate trap narrowing");
+        String bindSrv = String.join(" ", VoucherLogic.bindingAddArgs(
+                "aa:bb:cc:dd:ee:02", "bypassed", "hotspot1"));
+        if (!bindSrv.contains("=server=hotspot1")
+                || !bindSrv.contains("=type=bypassed"))
+            throw new AssertionError("binding server "+bindSrv);
+        if (String.join(" ", VoucherLogic.bindingAddArgs(
+                "aa:bb:cc:dd:ee:02", "blocked", "all")).contains("=server=")
+                || String.join(" ", VoucherLogic.bindingAddArgs(
+                "aa:bb:cc:dd:ee:02", "blocked", "")).contains("=server=")
+                || String.join(" ", VoucherLogic.bindingAddArgs(
+                "aa:bb:cc:dd:ee:02", "blocked", null)).contains("=server="))
+            throw new AssertionError("binding all/empty server omitted");
+        System.out.println("v6.2 duplicate trap + binding OK");
+
+        // ---- v6.2 EscPos null/short guards ----
+        java.util.List<String[]> nullLines = EscPosLogic.receiptLines(
+                0, null, null, null, null, null);
+        if (nullLines.isEmpty())
+            throw new AssertionError("receiptLines nulls empty");
+        for (String[] l : nullLines)
+            if (l[0] == null)
+                throw new AssertionError("receiptLines null text");
+        if (!EscPosLogic.rasterChunks(null, 384, 200).isEmpty()
+                || !EscPosLogic.rasterChunks(new int[10], 384, 200).isEmpty()
+                || !EscPosLogic.rasterChunks(new int[100], 0, 10).isEmpty()
+                || !EscPosLogic.rasterChunks(new int[100], 10, -1).isEmpty()
+                || !EscPosLogic.rasterChunks(new int[100],
+                        Integer.MAX_VALUE, 10).isEmpty())
+            throw new AssertionError("rasterChunks guards");
+        java.util.List<byte[]> shortChunks = EscPosLogic.rasterChunks(
+                new int[384 * 10], 384, 200);
+        if (shortChunks.size() != 1
+                || shortChunks.get(0).length != 8 + 48 * 10)
+            throw new AssertionError("rasterChunks clamps to available rows");
+        System.out.println("v6.2 escpos guards OK");
+
+        // ---- v6.2 discovery verdict + client caps ----
+        String apiVerdict = DiscoveryLogic.verdict(true, false, false);
+        if (!apiVerdict.contains("မသေချာ")
+                || apiVerdict.contains("သုံးလို့ရပြီ"))
+            throw new AssertionError("api verdict unverified "+apiVerdict);
+        if (DiscoveryLogic.verdict(false, true, false).contains("Router တွေ့တယ်"))
+            throw new AssertionError("winbox verdict unverified");
+        if (MikroTikClient.MAX_WORD_LENGTH != 4_000_000
+                || MikroTikClient.MAX_ROWS != 20_000)
+            throw new AssertionError("client caps");
+        System.out.println("v6.2 discovery verdict OK");
         System.out.println("UNIT TESTS PASS");
     }
 }

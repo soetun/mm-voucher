@@ -34,6 +34,16 @@ import java.util.Map;
  */
 public class MikroTikClient {
 
+    /**
+     * Hard caps against a hostile/broken endpoint (e.g. an unverified
+     * host that merely has port 8728 open): a single word may not
+     * exceed 4 MB and one reply may not exceed 20000 rows, so a bogus
+     * length prefix can never trigger a huge allocation / OOM.
+     */
+    public static final int MAX_WORD_LENGTH = 4_000_000;
+    public static final int MAX_ROWS = 20_000;
+    static final int MAX_WORDS_PER_SENTENCE = 10_000;
+
     /** Error reported by the router (!trap / !fatal) or a protocol problem. */
     public static class MikroTikException extends Exception {
         public final boolean trap;
@@ -110,6 +120,11 @@ public class MikroTikClient {
             String type = sentence.get(0);
             Map<String, String> attrs = parseAttrs(sentence);
             if ("!re".equals(type)) {
+                if (reply.rows.size() >= MAX_ROWS) {
+                    throw new MikroTikException(
+                            "Reply too large: more than " + MAX_ROWS
+                                    + " rows", false);
+                }
                 reply.rows.add(attrs);
             } else if ("!done".equals(type)) {
                 reply.doneAttrs.putAll(attrs);
@@ -190,6 +205,11 @@ public class MikroTikClient {
         while (true) {
             String word = readWord();
             if (word.isEmpty()) return words; // zero-length word ends the sentence
+            if (words.size() >= MAX_WORDS_PER_SENTENCE) {
+                throw new MikroTikException(
+                        "Reply sentence too large: more than "
+                                + MAX_WORDS_PER_SENTENCE + " words", false);
+            }
             words.add(word);
         }
     }
@@ -197,6 +217,10 @@ public class MikroTikClient {
     private String readWord() throws IOException, MikroTikException {
         int len = readLength();
         if (len == 0) return "";
+        if (len < 0 || len > MAX_WORD_LENGTH) {
+            throw new MikroTikException(
+                    "Invalid word length from router: " + len, false);
+        }
         byte[] bytes = new byte[len];
         int read = 0;
         while (read < len) {
@@ -210,18 +234,26 @@ public class MikroTikClient {
     private int readLength() throws IOException, MikroTikException {
         int b = in.read();
         if (b < 0) throw new IOException("Connection closed by router");
+        int len;
         if ((b & 0x80) == 0) {
-            return b;
+            len = b;
         } else if ((b & 0xC0) == 0x80) {
-            return ((b & 0x3F) << 8) | readByte();
+            len = ((b & 0x3F) << 8) | readByte();
         } else if ((b & 0xE0) == 0xC0) {
-            return ((b & 0x1F) << 16) | (readByte() << 8) | readByte();
+            len = ((b & 0x1F) << 16) | (readByte() << 8) | readByte();
         } else if ((b & 0xF0) == 0xE0) {
-            return ((b & 0x0F) << 24) | (readByte() << 16) | (readByte() << 8) | readByte();
+            len = ((b & 0x0F) << 24) | (readByte() << 16) | (readByte() << 8) | readByte();
         } else if (b == 0xF0) {
-            return (readByte() << 24) | (readByte() << 16) | (readByte() << 8) | readByte();
+            // 32-bit length: can decode negative or absurdly huge.
+            len = (readByte() << 24) | (readByte() << 16) | (readByte() << 8) | readByte();
+        } else {
+            throw new MikroTikException("Invalid length byte from router: " + b, false);
         }
-        throw new MikroTikException("Invalid length byte from router: " + b, false);
+        if (len < 0 || len > MAX_WORD_LENGTH) {
+            throw new MikroTikException(
+                    "Invalid word length from router: " + len, false);
+        }
+        return len;
     }
 
     private int readByte() throws IOException {

@@ -62,19 +62,25 @@ public final class VoucherLogic {
 
     /**
      * Status of one hotspot user row.
-     * Expired (disabled / limit reached) wins, then Online now (in
-     * /ip/hotspot/active), then In use (used some), then Printed,
-     * else Unused.
+     * Expired wins, then Online now (in /ip/hotspot/active), then
+     * In use (used some), then Printed, else Unused. A disabled user
+     * counts as Expired only when it was actually used or a limit was
+     * reached (the old expiry script disabled spent codes); a manually
+     * disabled, never-used code is not "expired" — it shows as
+     * Printed/Unused so stock counts stay honest.
      */
     public static int status(Map<String, String> r, Set<String> printed,
                              Set<String> onlineUsers) {
+        if (r == null) return UNUSED;
         long uptime = durationSeconds(r.getOrDefault("uptime", ""));
         long limitUp = durationSeconds(r.getOrDefault("limit-uptime", ""));
         long bytes = parseLong(r.get("bytes-in")) + parseLong(r.get("bytes-out"));
         long limitBytes = parseLong(r.get("limit-bytes-total"));
         boolean disabled = "yes".equals(r.getOrDefault("disabled", "no"));
-        if (disabled || (limitUp > 0 && uptime >= limitUp)
-                || (limitBytes > 0 && bytes >= limitBytes)) return EXPIRED;
+        boolean used = uptime > 0 || bytes > 0;
+        boolean limitReached = (limitUp > 0 && uptime >= limitUp)
+                || (limitBytes > 0 && bytes >= limitBytes);
+        if (limitReached || (disabled && used)) return EXPIRED;
         String name = r.getOrDefault("name", "");
         if ((onlineUsers != null && onlineUsers.contains(name))
                 || "yes".equals(r.getOrDefault("_online", ""))) return ONLINE;
@@ -271,10 +277,55 @@ public final class VoucherLogic {
         return args.toArray(new String[0]);
     }
 
-    /** True when a RouterOS trap is just a duplicate user/code. */
+    /**
+     * True only for a duplicate hotspot USER trap (RouterOS:
+     * "already have user with this name"). A duplicate profile trap
+     * ("already have user profile with this name") or any other
+     * "already ..." message is not a voucher-code duplicate and must
+     * not be swallowed as one.
+     */
     public static boolean isDuplicateTrap(String msg) {
         String m = msg == null ? "" : msg.toLowerCase(Locale.US);
-        return m.contains("already");
+        return m.contains("already") && m.contains("user")
+                && !m.contains("profile");
+    }
+
+    /**
+     * Sales summary {soldCount, totalKyats} over voucher rows.
+     * A voucher counts as sold only when there is evidence it left
+     * the shop: it was printed (name in the printed set) or it was
+     * used (uptime > 0, bytes > 0, or currently online). Unsold,
+     * unused, unprinted stock is not income. Price comes from the
+     * "MM <price> ..." comment. Rows are de-duplicated by
+     * name+comment: the same row listed twice counts once, while a
+     * code name reused in a later batch (different comment) counts
+     * again.
+     */
+    public static long[] salesSummary(List<Map<String, String>> rows,
+                                      Set<String> printed) {
+        long count = 0;
+        long total = 0;
+        if (rows == null) return new long[]{0, 0};
+        Map<String, Integer> priceByKey = new LinkedHashMap<>();
+        Set<String> soldKeys = new java.util.HashSet<>();
+        for (Map<String, String> r : rows) {
+            if (r == null) continue;
+            String name = r.getOrDefault("name", "");
+            String comment = r.getOrDefault("comment", "");
+            String key = name + "\u0000" + comment;
+            priceByKey.putIfAbsent(key, priceFromComment(comment));
+            boolean used = durationSeconds(r.getOrDefault("uptime", "")) > 0
+                    || parseLong(r.get("bytes-in"))
+                            + parseLong(r.get("bytes-out")) > 0
+                    || "yes".equals(r.getOrDefault("_online", ""));
+            boolean wasPrinted = printed != null && printed.contains(name);
+            if (used || wasPrinted) soldKeys.add(key);
+        }
+        for (String key : soldKeys) {
+            count++;
+            total += priceByKey.getOrDefault(key, 0);
+        }
+        return new long[]{count, total};
     }
 
     // ---------------------------------------------------------- customers
@@ -435,10 +486,28 @@ public final class VoucherLogic {
 
     /** /ip/hotspot/ip-binding/add args for block or bypass. */
     public static String[] bindingAddArgs(String mac, String type) {
-        return new String[]{"/ip/hotspot/ip-binding/add",
-                "=mac-address=" + mac.trim().toUpperCase(Locale.US),
-                "=type=" + type,
-                "=comment=MobileMaster"};
+        return bindingAddArgs(mac, type, null);
+    }
+
+    /**
+     * Binding args scoped to one hotspot server. RouterOS ip-binding
+     * defaults to server=all; on a multi-hotspot router a block/bypass
+     * meant for one network must name its server, otherwise it leaks
+     * onto the other hotspots. A null/empty/"all" server keeps the
+     * router default (no =server= argument).
+     */
+    public static String[] bindingAddArgs(String mac, String type,
+                                          String server) {
+        List<String> args = new ArrayList<>();
+        args.add("/ip/hotspot/ip-binding/add");
+        args.add("=mac-address=" + (mac == null ? ""
+                : mac.trim().toUpperCase(Locale.US)));
+        String srv = server == null ? "" : server.trim();
+        if (!srv.isEmpty() && !"all".equalsIgnoreCase(srv))
+            args.add("=server=" + srv);
+        args.add("=type=" + type);
+        args.add("=comment=MobileMaster");
+        return args.toArray(new String[0]);
     }
 
     /** /queue/simple/add args: per-device speed limit by IP.

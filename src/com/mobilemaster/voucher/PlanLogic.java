@@ -61,13 +61,41 @@ public final class PlanLogic {
     }
 
     /**
-     * ASCII-safe RouterOS profile name from a display name.
-     * Spaces become '-' so "1 day" and "1day" do not silently collide.
-     * Burmese-only names fall back to a stable MM-Custom-... name; the
+     * ASCII-safe, collision-resistant RouterOS profile name.
+     * A simple exact profile-safe name (e.g. "1day", "2000") stays
+     * unchanged so existing plans keep their profile. Anything else
+     * (spaces, punctuation, Burmese, over-long) gets a sanitized base
+     * plus "-" plus an 8-hex-digit stable hash of the full display
+     * name + limit + price, so "A B" vs "A-B", and long names that
+     * differ only after char 32, never silently share one profile.
+     * Burmese-only names fall back to MM-Custom-...-<hash>; the
      * Burmese display name is kept locally on the plan card.
      */
     public static String profileNameFor(String displayName, String limit, int price) {
         String name = cleanName(displayName);
+        if (name.matches("[A-Za-z0-9][A-Za-z0-9_-]{0,31}")) return name;
+        String hash = stableHash8(name + "\n" + (limit == null ? "" : limit)
+                + "\n" + price);
+        String base = sanitizeProfileBase(name);
+        if (base.isEmpty()) {
+            String middle = sanitizeProfileBase(
+                    (limit == null ? "" : limit) + "-" + price);
+            String prefix = "MM-Custom-";
+            int room = 32 - prefix.length() - 1 - hash.length();
+            if (middle.length() > room) middle = middle.substring(0, room)
+                    .replaceAll("[-_]+$", "");
+            return middle.isEmpty() ? prefix + hash
+                    : prefix + middle + "-" + hash;
+        }
+        int room = 32 - 1 - hash.length();
+        if (base.length() > room) base = base.substring(0, room)
+                .replaceAll("[-_]+$", "");
+        if (base.isEmpty()) base = "MM-Custom";
+        return base + "-" + hash;
+    }
+
+    /** Keep [A-Za-z0-9_-], spaces -> '-', drop the rest, tidy edges. */
+    private static String sanitizeProfileBase(String name) {
         StringBuilder sb = new StringBuilder();
         for (char c : name.toCharArray()) {
             if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
@@ -76,17 +104,20 @@ public final class PlanLogic {
             } else if (c == ' ') {
                 sb.append('-');
             }
-            // other characters (incl. Burmese) are dropped from profile name
+            // other characters (incl. Burmese) are dropped
         }
-        String profile = sb.toString().replaceAll("-+", "-")
+        return sb.toString().replaceAll("-+", "-")
                 .replaceAll("^[-_]+", "").replaceAll("[-_]+$", "");
-        if (profile.isEmpty()) {
-            String hash = Integer.toHexString(name.hashCode() & 0xFFFF);
-            profile = "MM-Custom-" + limit + "-" + price + "-" + hash;
+    }
+
+    /** FNV-1a 32-bit over UTF-8 bytes -> exactly 8 lower-case hex digits. */
+    private static String stableHash8(String s) {
+        int h = 0x811c9dc5;
+        for (byte b : s.getBytes(java.nio.charset.StandardCharsets.UTF_8)) {
+            h ^= (b & 0xFF);
+            h *= 0x01000193;
         }
-        if (profile.length() > 32) profile = profile.substring(0, 32)
-                .replaceAll("[-_]+$", "");
-        return profile;
+        return String.format(Locale.US, "%08x", h);
     }
 
     public static boolean isSafeProfile(String p) {

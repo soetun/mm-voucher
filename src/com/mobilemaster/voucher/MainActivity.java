@@ -157,11 +157,16 @@ public class MainActivity extends Activity {
      * any Settings item closed the app.
      */
     private AlertDialog.Builder dlg() {
-        return darkMode
-                ? new AlertDialog.Builder(this,
-                        android.R.style.Theme_Material_Dialog_Alert)
-                : new AlertDialog.Builder(this,
-                        android.R.style.Theme_Material_Light_Dialog_Alert);
+        int theme = darkMode
+                ? android.R.style.Theme_Material_Dialog_Alert
+                : android.R.style.Theme_Material_Light_Dialog_Alert;
+        // Background completions must never crash on a finished activity.
+        return new AlertDialog.Builder(this, theme) {
+            @Override public AlertDialog show() {
+                if (isFinishing() || isDestroyed()) return create();
+                return super.show();
+            }
+        };
     }
 
     /** Save a crash so it can be shown/shared on the next launch. */
@@ -173,7 +178,7 @@ public class MainActivity extends Activity {
                     Locale.US).format(new Date())
                     + "  " + where + "\n" + sw;
             if (detail.length() > 6000) detail = detail.substring(0, 6000);
-            prefs().edit().putString("last_crash", detail).apply();
+            prefs().edit().putString("last_crash", detail).commit();
         } catch (Throwable ignored) { }
     }
 
@@ -294,9 +299,11 @@ public class MainActivity extends Activity {
                 if (p.length >= 11) {
                     Pkg pkg = new Pkg(p[0], p[1], p[2], Integer.parseInt(p[3]), p[4],
                             p[5], Double.parseDouble(p[6]));
-                    pkg.sharedUsers = Math.max(1, Integer.parseInt(p[7]));
-                    pkg.macBind = !"0".equals(p[8]);
-                    pkg.expiryMode = Integer.parseInt(p[9]);
+                    // 1 code = 1 device is a hard rule in v6.2+.
+                    pkg.sharedUsers = 1;
+                    pkg.macBind = true;
+                    pkg.expiryMode = Math.max(0,
+                            Math.min(1, Integer.parseInt(p[9])));
                     pkg.planType = Integer.parseInt(p[10]);
                     return pkg;
                 }
@@ -584,12 +591,6 @@ public class MainActivity extends Activity {
         salesNote = text("", 11, MUTED, false);
         salesNote.setPadding(dp(4), dp(4), dp(4), dp(4));
         pages[0].addView(salesNote);
-        Button repriceBtn = outlineButton("ဈေးအသစ်နဲ့ ပြန်တွက်မယ်", AMBER);
-        repriceBtn.setOnClickListener(v -> dlg()
-                .setMessage("လက်ရှိရှိနေသေးတဲ့ ဘောက်ချာတွေကို ပလန်ဈေးအသစ်နဲ့ ပြန်တွက်မလား?")
-                .setPositiveButton("ပြန်တွက်မယ်", (d, w) -> repriceSales())
-                .setNegativeButton("မလုပ်တော့", null).show());
-        pages[0].addView(repriceBtn);
         Button csvBtn = outlineButton("ရောင်းစာရင်း CSV ပို့မယ်", BLUE);
         csvBtn.setOnClickListener(v -> shareSalesCsv());
         pages[0].addView(csvBtn);
@@ -642,9 +643,9 @@ public class MainActivity extends Activity {
         g3.addView(nameField);
         LinearLayout userPriceRow = row();
         LinearLayout userCol2 = column();
-        userCol2.addView(label("အသုံးပြုသူ ကန့်သတ်ချက်"));
+        userCol2.addView(label("Code တစ်ခု = device တစ်လုံး"));
         userLimitField = field("1", InputType.TYPE_CLASS_NUMBER);
-        userLimitField.setHint("ဥပမာ - 1");
+        userLimitField.setEnabled(false);
         userCol2.addView(userLimitField);
         LinearLayout priceCol = column();
         priceCol.addView(label("ဈေးနှုန်း (ကျပ်)"));
@@ -662,7 +663,8 @@ public class MainActivity extends Activity {
         g3.addView(planTypeSpinner);
         g3.addView(label("သက်တမ်းကုန်မည့်ပုံစံ"));
         expirySpinner = boxedSpinner(new String[]{
-                "အချိန် ကန့်သတ်ချက်", "သုံးချိန် ကန့်သတ်ချက်"});
+                "သက်တမ်း (ပထမဝင်ချိန်မှ ရက်စွဲနဲ့ ကုန်မယ်)",
+                "သုံးချိန် (ချိတ်ထားချိန်ပဲ တွက်မယ်)"});
         g3.addView(expirySpinner);
         LinearLayout durRow = row();
         LinearLayout durCol = column();
@@ -703,7 +705,8 @@ public class MainActivity extends Activity {
         g3.addView(speedRow);
         g3.addView(sectionLabel("အဆင့်မြင့်ဆက်တင်များ"));
         macBindCheck = new CheckBox(this);
-        macBindCheck.setText("MAC Bind");
+        macBindCheck.setText("Device တွဲထားမယ် (အမြဲ ဖွင့်)");
+        macBindCheck.setEnabled(false);
         macBindCheck.setTextSize(14);
         macBindCheck.setTextColor(NAVY);
         macBindCheck.setChecked(true);
@@ -721,9 +724,6 @@ public class MainActivity extends Activity {
         String[] mbps = {"1 Mbps", "2 Mbps", "3 Mbps", "5 Mbps", "10 Mbps", "20 Mbps"};
         picker(speedField, "Download speed", mbps, speeds);
         picker(uploadField, "Upload speed", mbps, speeds);
-        picker(userLimitField, "Code တစ်ခုကို ဖုန်းအရေအတွက်",
-                new String[]{"၁ လုံး", "၂ လုံး", "၃ လုံး", "၅ လုံး"},
-                new String[]{"1", "2", "3", "5"});
         planSaveBtn = bigButton("သိမ်းမည်", BLUE);
         planSaveBtn.setOnClickListener(v -> addOwnPackage());
         g3.addView(planSaveBtn);
@@ -955,13 +955,11 @@ public class MainActivity extends Activity {
 
         pages[5].addView(label("Login အမျိုးအစား"));
         createLoginSpinner = boxedSpinner(new String[]{
-                "ဘောက်ချာ Code တခုတည်း",
-                "Username + Password သီးခြား"});
+                "ဘောက်ချာ Code တခုတည်း"});
         pages[5].addView(createLoginSpinner);
-        pages[5].addView(note("Code တခုတည်းဆိုရင် Portal မှာ Code တကွက်ပဲ "
-                + "ထည့်ရပါမယ်။ သီးခြားဆိုရင် Username နဲ့ Password "
-                + "နှစ်ခုလုံး ထည့်ရတဲ့ login စာမျက်နှာ လိုပါမယ် — "
-                + "Mobile Master Portal Code ကွက်တကွက်နဲ့ မရပါ။"));
+        pages[5].addView(note("Portal မှာ Code တကွက်ပဲ ထည့်ရပါမယ်။ "
+                + "Username/Password သီးခြား ထုတ်တာကို ဖယ်ထားပါတယ် — "
+                + "Code ကွက်တကွက်တည်းနဲ့ ဝင်မရလို့ပါ။"));
 
         pages[5].addView(sectionLabel("အရေအတွက်နှင့် Code"));
         pages[5].addView(label("အရေအတွက်"));
@@ -1396,6 +1394,8 @@ public class MainActivity extends Activity {
                         createCodeLength()) : null;
         if (warn != null) sb.append("\n⚠ ").append(warn);
         createSummary.setText(sb.toString());
+        createSummary.setVisibility(sb.length() == 0
+                ? View.GONE : View.VISIBLE);
         createSummary.setTextColor(warn != null ? RED : MUTED);
     }
 
@@ -1510,7 +1510,7 @@ public class MainActivity extends Activity {
 
     private TextView note(String s) {
         TextView t = text(s, 12, MUTED, false);
-        t.setVisibility(View.GONE);
+        t.setVisibility(s == null || s.isEmpty() ? View.GONE : View.VISIBLE);
         return t;
     }
 
@@ -1694,7 +1694,12 @@ public class MainActivity extends Activity {
     private void setBusy(boolean busy) {
         ui.post(() -> {
             busyCount = Math.max(0, busyCount + (busy ? 1 : -1));
-            for (Button b : buttons) b.setEnabled(busyCount == 0);
+            for (Button b : buttons) {
+                // Cancel buttons must stay usable while work is running.
+                if (b == createCancelBtn || b == cancelFindBtn)
+                    b.setEnabled(true);
+                else b.setEnabled(busyCount == 0);
+            }
         });
     }
 
@@ -1920,10 +1925,7 @@ public class MainActivity extends Activity {
                 }
             }
         } catch (Exception ignored) { }
-        for (String ip : wifiIpv4Addresses()) {
-            int dot = ip.lastIndexOf('.');
-            if (dot > 0) return ip.substring(0, dot + 1) + "1";
-        }
+        // No .1 guessing: gateway may be .254 or another address.
         return "";
     }
 
@@ -2038,7 +2040,7 @@ public class MainActivity extends Activity {
         discoveryExecutor.execute(() -> {
             StringBuilder sb=new StringBuilder();
             java.util.function.Consumer<String> add=(line)->{ synchronized(sb){ sb.append(line).append("\n"); setDiscoveryLog(sb.toString()); } };
-            add.accept("🔧 Mobile Master Voucher v3.6 — စစ်ဆေးချက်");
+            add.accept("🔧 Mobile Master Voucher v"+appVersion()+" — စစ်ဆေးချက်");
             add.accept("Android: "+Build.VERSION.RELEASE+" (SDK "+Build.VERSION.SDK_INT+")");
             List<String> wifi=wifiIpv4Addresses(); String gw=gatewayAddress(); String ssid=wifiSsid();
             add.accept("WiFi နာမည်: "+(ssid.isEmpty()
@@ -2100,17 +2102,20 @@ public class MainActivity extends Activity {
             add.accept("");
             final String fApi=apiHost, fWin=winboxHost, fGw=gw;
             final List<String> fWeb=new ArrayList<>(webHosts);
-            if(!apiHost.isEmpty() && !pass.isEmpty()){
+            if(!apiHost.isEmpty() && !apiHost.equals(ip)){
+                // Never send saved credentials to an unverified host and
+                // never overwrite the saved router IP automatically.
+                add.accept("⚠ API ပွင့်တဲ့ device တွေ့ပါတယ် ("+apiHost+") ဒါပေမယ့် App မှာ သတ်မှတ်ထားတဲ့ Router IP ("+ip+") မဟုတ်လို့ login မစမ်းပါ၊ IP လည်း အလိုအလျောက် မပြောင်းပါ။");
+                add.accept("ဒီ device က ဆိုင် router အစစ်ဆိုတာ သေချာမှ Router IP နေရာမှာ "+apiHost+" ကို ကိုယ်တိုင် ထည့်ပြီး ထပ်စစ်ပါ။");
+            } else if(!apiHost.isEmpty() && !pass.isEmpty()){
                 MikroTikClient c=null;
                 try{ c=connectRouter(apiHost,user,pass);
                     MikroTikClient.Reply r=c.command("/system/identity/print");
                     String name=r.rows.isEmpty()?"?":r.rows.get(0).getOrDefault("name","?");
                     add.accept("✅ API login အောင်မြင်ပါတယ်: "+name+" ("+apiHost+")");
                     add.accept("ဘောက်ချာထုတ်တာ၊ setting တွေ အလုပ်လုပ်သင့်ပါတယ်။");
-                    ui.post(()->{ ipField.setText(fApi); saveRouterPrefs(); });
                 }catch(MikroTikClient.MikroTikException e){
                     add.accept("❌ API ပွင့်ပေမယ့် login မရပါ — Username/Password မှားနေတာ ဖြစ်နိုင်ပါတယ်: "+e.getMessage());
-                    ui.post(()->{ ipField.setText(fApi); saveRouterPrefs(); });
                 }catch(Exception e){
                     add.accept("❌ API login အမှား: "+e.getClass().getSimpleName()+" "+e.getMessage());
                 }finally{ if(c!=null)c.close(); }
@@ -2122,7 +2127,7 @@ public class MainActivity extends Activity {
                 add.accept("⚠ Router တွေ့တယ် ("+winboxHost+") ဒါပေမယ့် API 8728 ပိတ်ထားတယ်။");
                 add.accept("ဒါကြောင့် ဘောက်ချာ/setting အလုပ်မလုပ်တာပါ။");
                 add.accept("ပြင်နည်း: Browser မှာ http://"+winboxHost+" ဝင် → login → IP > Services > api (နဲ့ winbox) → Enable လုပ်ပါ။ Available From ကန့်သတ်ထားရင် ဖုန်း network ကို ခွင့်ပြုပါ။");
-                ui.post(()->{ ipField.setText(fWin); saveRouterPrefs(); });
+                add.accept("IP ကို အလိုအလျောက် မပြောင်းထားပါ — သေချာမှ ကိုယ်တိုင် ထည့်ပါ။");
             } else {
                 add.accept("❌ MikroTik API/WinBox မတွေ့ပါ။");
                 if(!webHosts.isEmpty())
@@ -2135,7 +2140,7 @@ public class MainActivity extends Activity {
                 if(pass.isEmpty())
                     add.accept("⚠ Password လည်း မထည့်ရသေးပါ — API ဖွင့်ပြီးရင် ဆက်တင်များမှာ Router admin Password ထည့်ရပါမယ်။");
                 if(DiscoveryLogic.isIpv4(gw))
-                    ui.post(()->{ ipField.setText(fGw); saveRouterPrefs(); });
+                    add.accept("Gateway "+fGw+" ကို အလိုအလျောက် မသိမ်းထားပါ။");
             }
             final String report=sb.toString();
             ui.post(()->{
@@ -2179,7 +2184,7 @@ public class MainActivity extends Activity {
                 dlg().setTitle("အဆင်မပြေပါ")
                         .setMessage(s)
                         .setPositiveButton("Router အလိုအလျောက် ရှာမယ်", (d, w) -> {
-                            showPage(3);
+                            showPage(4);
                             routerConnectDialog();
                             discoverRouters(true);
                         })
@@ -2233,6 +2238,7 @@ public class MainActivity extends Activity {
     }
 
     /** Reads the encrypted password; migrates the old plaintext value once. */
+    private boolean passwordDecryptFailed = false;
     private String loadRouterPassword(SharedPreferences p) {
         String old = p.getString("pass", null);
         if (old != null) {
@@ -2244,27 +2250,49 @@ public class MainActivity extends Activity {
         try {
             return SecretStore.decrypt(enc);
         } catch (Exception e) {
-            return ""; // key lost: the user types the password again
+            passwordDecryptFailed = true;
+            ui.post(() -> toast("⚠ သိမ်းထားတဲ့ Router password ကို "
+                    + "ဖတ်မရပါ။ Password အသစ် ပြန်ထည့်ပါ — "
+                    + "မထည့်မချင်း အဟောင်းကို မဖျက်ထားပါ။"));
+            return "";
         }
     }
 
     private void saveRouterPassword(String pass) {
+        // Never overwrite an undecryptable saved password with empty.
+        if ((pass == null || pass.isEmpty()) && passwordDecryptFailed
+                && !prefs().getString("pass_enc", "").isEmpty()) return;
         try {
             prefs().edit()
                     .putString("pass_enc", SecretStore.encrypt(pass))
                     .remove("pass")
-                    .apply();
+                    .commit();
+            if (pass != null && !pass.isEmpty())
+                passwordDecryptFailed = false;
         } catch (Exception e) {
             android.util.Log.w("MMV", "password not saved", e);
+            ui.post(() -> toast("⚠ Router password ကို သိမ်းမရပါ။ "
+                    + "App ပြန်ဖွင့်ရင် ပြန်ထည့်ရနိုင်ပါတယ်။"));
         }
     }
 
     private void loadPackages() {
         String saved = prefs().getString("packages", "");
         if (saved != null && !saved.isEmpty()) {
+            StringBuilder corrupt = new StringBuilder();
             for (String line : saved.split("\n")) {
+                if (line.trim().isEmpty()) continue;
                 Pkg p = Pkg.parse(line);
                 if (p != null) packages.add(p);
+                else corrupt.append(line).append("\n");
+            }
+            if (corrupt.length() > 0) {
+                // Preserve unreadable plan lines instead of silently
+                // dropping them; a later save must not erase the evidence.
+                prefs().edit().putString("packages_corrupt_backup",
+                        corrupt.toString()).commit();
+                ui.post(() -> toast("⚠ ပလန်အချို့ကို ဖတ်မရလို့ "
+                        + "backup သိမ်းထားပါတယ်။ ပလန်စာရင်း စစ်ပါ။"));
             }
         }
         if (packages.isEmpty()) {
@@ -2386,13 +2414,6 @@ public class MainActivity extends Activity {
             planDialog("ဖြည့်တာ စစ်ပါ", "Upload Speed ထည့်ပါ။ ဥပမာ — 5 (Mbps)");
             return;
         }
-        if (userLimit == null || userLimit <= 0 || userLimit > 100) {
-            userLimitField.setError("အသုံးပြုသူ ကန့်သတ်ချက် ထည့်ပါ။ ဥပမာ — 1");
-            userLimitField.requestFocus();
-            planDialog("ဖြည့်တာ စစ်ပါ",
-                    "အသုံးပြုသူ ကန့်သတ်ချက် ထည့်ပါ။ ဥပမာ — 1");
-            return;
-        }
         if (planType == 2 && (dataGb == null || dataGb <= 0)) {
             dataField.setError("Data GB ထည့်ပါ။ ဥပမာ — 5");
             dataField.requestFocus();
@@ -2448,8 +2469,8 @@ public class MainActivity extends Activity {
         }
 
         Pkg candidate = new Pkg(label, profile, limit, price, rate, name, dataGb);
-        candidate.sharedUsers = userLimit;
-        candidate.macBind = macBindCheck.isChecked();
+        candidate.sharedUsers = 1;
+        candidate.macBind = true;
         candidate.expiryMode = expirySpinner.getSelectedItemPosition();
         candidate.planType = planType;
         attemptRouterPlanSave(candidate, editIdx, false);
@@ -2625,17 +2646,17 @@ public class MainActivity extends Activity {
         toast("Router မှာ ပလန် ဖျက်နေပါတယ်...");
         executor.execute(() -> {
             MikroTikClient client = new MikroTikClient();
+            final int[] removedBox = {0};
             try {
                 client = connectRouter(ip, user, pass);
-                int removedVouchers = 0;
                 if (withVouchers) {
                     for (Map<String, String> u : query(client,
                             "/ip/hotspot/user/print", "?profile=" + p.profile)) {
-                        client.command("/ip/hotspot/user/remove",
-                                "=.id=" + u.get(".id"));
-                        removedVouchers++;
+                        removeVoucherOnRouter(client, u);
+                        removedBox[0]++;
                     }
                 }
+                int removedVouchers = removedBox[0];
                 List<Map<String, String>> rows = query(client,
                         "/ip/hotspot/user/profile/print", "?name=" + p.profile);
                 if (!rows.isEmpty()) {
@@ -2653,8 +2674,17 @@ public class MainActivity extends Activity {
                 });
             } catch (MikroTikClient.MikroTikException e) {
                 String msg = e.getMessage() == null ? "" : e.getMessage();
+                final int removedPartial = removedBox[0];
                 ui.post(() -> {
                     setBusy(false);
+                    if (removedPartial > 0) {
+                        planDialog("တပိုင်းတစ ဖျက်ပြီးပါပြီ ⚠",
+                                "ဘောက်ချာ " + removedPartial + " ခု ဖျက်ပြီးပါပြီ၊ "
+                                + "ဒါပေမယ့် ပလန် profile ကို ဖျက်မရသေးပါ။\n\n"
+                                + PlanLogic.translateTrap(msg));
+                        fetchVouchers();
+                        return;
+                    }
                     if (!withVouchers && msg.toLowerCase(Locale.US).contains("in use")) {
                         dlg()
                                 .setTitle("ဘောက်ချာ ရှိနေလို့ ဖျက်မရပါ")
@@ -2774,8 +2804,9 @@ public class MainActivity extends Activity {
                 .setView(box)
                 .setPositiveButton("ချိတ်ပြီး ဆက်လုပ်မယ်", (d, w) -> {
                     if(ip.getText().toString().trim().isEmpty()
+                            || user.getText().toString().trim().isEmpty()
                             || pass.getText().toString().isEmpty()){
-                        toast("⚠ Router IP နဲ့ Password နှစ်ခုလုံး ထည့်ပါ");
+                        toast("⚠ Router IP၊ Username၊ Password အကုန် ထည့်ပါ");
                         // keep what they typed, then re-open so it is blocking
                         ipField.setText(ip.getText().toString().trim());
                         userField.setText(user.getText().toString().trim());
@@ -2789,11 +2820,13 @@ public class MainActivity extends Activity {
                     withClient(actionName, work);
                 })
                 .setNeutralButton("🔍 Auto ရှာမယ်", (d, w) -> {
-                    showPage(3);
+                    setCreateProgress(0, 1, false);
+                    showPage(4);
                     routerConnectDialog();
                     discoverRouters(true);
                 })
-                .setNegativeButton("မလုပ်တော့ပါ", null).show();
+                .setNegativeButton("မလုပ်တော့ပါ",
+                        (d, w) -> setCreateProgress(0, 1, false)).show();
     }
 
     // ------------------------------------------------------- auto discovery
@@ -2817,7 +2850,7 @@ public class MainActivity extends Activity {
         final int gen = ++discoveryGen;
         discovering = true;
         updateWifiStatus(); requestWifiPermission();
-        showPage(3); // feedback must be VISIBLE (v1.8 log was hidden on this page)
+        showPage(4); // results live in the router-connect dialog (Settings)
         final String savedIp = ipField==null?"":ipField.getText().toString().trim();
         StringBuilder live=new StringBuilder("🔍 Router အလိုအလျောက် ရှာနေပါတယ်...\n");
         setDiscoveryLog(live.toString());
@@ -2880,6 +2913,7 @@ public class MainActivity extends Activity {
             // sort: API-open first, then WinBox, then MNDP, web-only last
             list.sort((a,b)->Integer.compare(rank(b),rank(a)));
             ui.post(()->{
+                if(gen!=discoveryGen) return; // cancelled meanwhile
                 discovering=false; foundList.removeAllViews();
                 if(list.isEmpty()){
                     add.accept("❌ Router မတွေ့ပါ။");
@@ -2915,18 +2949,14 @@ public class MainActivity extends Activity {
                     });
                     foundList.addView(b);
                 }
-                Found pick=null;
-                for(Found f: list) if(f.note.startsWith("API ဖွင့်")){ pick=f; break; }
-                if(pick==null) for(Found f: list) if(f.note.startsWith("Router တွေ့")){ pick=f; break; }
-                if(pick!=null){ selectFoundRouter(pick);
-                    add.accept("✓ ရွေးထားပြီးပါပြီ: "+pick.ip+" — Password ထည့်ပြီး 'Router ချိတ်စမ်းမယ်' နှိပ်ပါ။");
-                    if(pick.note.contains("API ပိတ်ထား")){
-                        final Found pf=pick;
-                        dlg().setTitle("Router တွေ့တယ်၊ API ပိတ်ထားတယ်")
-                          .setMessage("IP: "+pf.ip+"\n\nBrowser မှာ http://"+pf.ip+" ဝင်ပြီး IP > Services > api Enable လုပ်မှ ဘောက်ချာ/setting အလုပ်လုပ်ပါမယ်။")
-                          .setPositiveButton("Browser ဖွင့်မယ်",(d,w)->openBrowser(pf.ip))
-                          .setNegativeButton("နောက်မှ",null).show();
-                    }
+                boolean hasApi=false;
+                for(Found f: list) if(f.note.startsWith("API ဖွင့်")
+                        || f.note.startsWith("Router တွေ့")) hasApi=true;
+                if(hasApi){
+                    // Never auto-select/save an unverified host: the user
+                    // taps the exact device they recognise.
+                    add.accept("တွေ့တဲ့ device ကို ကိုယ်တိုင် နှိပ်ရွေးပါ — "
+                        + "အလိုအလျောက် မရွေးထားပါ၊ IP လည်း မသိမ်းထားပါ။");
                 } else {
                     add.accept("⚠ သေချာတဲ့ MikroTik မတွေ့ပါ။ Web ပွင့်တာက ISP router / hotspot portal ဖြစ်နိုင်လို့ အလိုအလျောက် မရွေးထားပါ။");
                     for(String line: DiscoveryLogic.hotspotGuidance(wifiIpv4Addresses().isEmpty()?"":wifiIpv4Addresses().get(0)).split("\n"))
@@ -3069,10 +3099,8 @@ public class MainActivity extends Activity {
                     break;
                 }
                 case 17:
-                    if (vlen == 4) {
-                        f.ip = (v[0] & 0xff) + "." + (v[1] & 0xff) + "."
-                                + (v[2] & 0xff) + "." + (v[3] & 0xff);
-                    }
+                    // Ignore advertised IP: it can be spoofed. The UDP
+                    // source address (f.ip) is the only address we trust.
                     break;
                 default: break;
             }
@@ -3174,11 +3202,11 @@ public class MainActivity extends Activity {
             boolean api="open".equals(r[0]), win="open".equals(r[1]), web="open".equals(r[2]);
             Found f=found.get(host);
             if(f==null){ f=new Found(); f.ip=host; found.put(host,f); }
-            if(api||win) f.identity="MikroTik Router";
+            if(api||win) f.identity="API/WinBox ပွင့်တဲ့ device (MikroTik ဟုတ်/မဟုတ် မသေချာ)";
             else if(f.identity.isEmpty()) f.identity="Web ပွင့်တဲ့ device (မသေချာ)";
             f.note=DiscoveryLogic.verdict(api,win,web).replace("http://IP","http://"+host);
             add.accept("Scan တွေ့: "+host+" → API:"+r[0]+" WinBox:"+r[1]+" Web:"+r[2]
-                +(api?"  ✓ Router သုံးလို့ရပြီ":win?"  ⚠ Router တွေ့တယ် API ပိတ်ထား":"  ? Web ပဲ ပွင့်တယ် (မသေချာ)"));
+                +(api?"  ? API ပွင့်တယ် (ကိုယ်တိုင် သေချာမှ ရွေးပါ)":win?"  ? WinBox ပွင့်တယ် API ပိတ်ထား":"  ? Web ပဲ ပွင့်တယ် (မသေချာ)"));
         }
         if(sorted.isEmpty())
             add.accept("Subnet scan: "+String.join(", ",bases)+"0/24 မှာ API/WinBox/Web ပွင့်တဲ့ device မတွေ့ပါ။ Hotspot login မဝင်ရသေးတာ / firewall ပိတ်ထားတာ ဖြစ်နိုင်ပါတယ်။");
@@ -3190,6 +3218,7 @@ public class MainActivity extends Activity {
 
     /** Fill the Router page with live info from the router. */
     private void fetchRouterInfo() {
+        final String requestedIp = ipField.getText().toString().trim();
         withClient("Router အချက်အလက် ကြည့်နေပါတယ်", client -> {
             warnProblems(client);
             String name = "-", model = "-", serial = "-", version = "-";
@@ -3262,17 +3291,15 @@ public class MainActivity extends Activity {
                 }
             } catch (Exception ignored) { }
             try { trackPoints(client); } catch (Exception ignored) { }
-            try {
-                if (prefs().getBoolean("expiry_on", false))
-                    applyExpiryScript(client, true);
-            } catch (Exception ignored) { }
+            // Read-only here: validity system is installed/verified when
+            // vouchers are created or from Settings, never silently here.
 
             final String fName = name, fModel = model, fSerial = serial,
                     fVersion = version, fTime = time, fTz = timezone,
                     fWan = wan, fHot = hotspotIp, fRam = ramText,
                     fDown = down, fUp = up;
             final int fCpu = cpu, fRamPct = ramPct;
-            final String routerIp = ipField.getText().toString().trim();
+            final String routerIp = requestedIp;
             ui.post(() -> {
                 infoName.setText(fName);
                 infoStatus.setText("✓ ချိတ်ဆက်ပြီး");
@@ -3302,7 +3329,7 @@ public class MainActivity extends Activity {
                 }
                 infoDown.setText(fDown);
                 infoUp.setText(fUp);
-                showPage(0);
+                // Stay on the page the user is looking at.
             });
             log("✅ Router ချိတ်မိပါပြီ!\nModel: " + fModel
                     + "\nRouterOS: " + fVersion);
@@ -3342,6 +3369,34 @@ public class MainActivity extends Activity {
     }
 
     private void runSetup() {
+        dlg().setTitle("Hotspot ဆောက်မလား? ⚠")
+                .setMessage("Router ဆက်တင် အများကြီး ပြောင်းပါမယ်:\n"
+                        + "• Backup အရင် ယူပါမယ်\n"
+                        + "• Timezone Asia/Yangon\n"
+                        + "• Bridge / WiFi / DHCP / Hotspot\n"
+                        + "• DNS, NAT, Firewall\n\n"
+                        + "ရှိပြီးသား Hotspot ရှိရင် အသစ် မဆောက်ပါ။ "
+                        + "PtP / ether3 / ether5 ကို မထိပါ။")
+                .setPositiveButton("ဆောက်မယ်", (d, w) -> runSetupConfirmed())
+                .setNegativeButton("မဆောက်တော့ပါ", null).show();
+    }
+
+    private String detectWanInterface(MikroTikClient client) throws Exception {
+        for (Map<String, String> r : query(client, "/ip/route/print")) {
+            if ("0.0.0.0/0".equals(r.getOrDefault("dst-address", ""))
+                    && !"yes".equals(r.getOrDefault("disabled", "no"))
+                    && "yes".equals(r.getOrDefault("active", "yes"))) {
+                String gw = r.getOrDefault("gateway", "");
+                // gateway may be "192.168.1.1%ether1" or interface name
+                if (gw.contains("%")) return gw.split("%", 2)[1];
+                String iface = r.getOrDefault("interface", "");
+                if (!iface.isEmpty()) return iface;
+            }
+        }
+        return "ether1";
+    }
+
+    private void runSetupConfirmed() {
         withClient("Hotspot ဆောက်နေပါတယ်", client -> {
             StringBuilder sb = new StringBuilder();
             appendLog(sb, "Hotspot ဆောက်နေပါတယ်...\n");
@@ -3353,7 +3408,11 @@ public class MainActivity extends Activity {
                 for (Map<String, String> h : existing) {
                     String iface = h.getOrDefault("interface", "");
                     boolean disabled = "yes".equals(h.getOrDefault("disabled", "no"));
-                    if (!disabled && !"bridge-hotspot".equals(iface)) {
+                    if (!"bridge-hotspot".equals(iface)) {
+                        if (disabled)
+                            appendLog(sb, "⚠ Hotspot ရှိပေမယ့် ပိတ်ထားပါတယ် ("
+                                    + iface + ") — အသစ် မဆောက်ဘဲ "
+                                    + "မူရင်းကို မဖွင့်/မပြင်ပါ။");
                         appendLog(sb, "✓ Hotspot ရှိပြီးသားပါ (interface: " + iface + ")");
                         appendLog(sb, "အသစ် ထပ်မဆောက်တော့ပါဘူး။");
                         for (Pkg p : packages) ensureProfile(client, p);
@@ -3369,7 +3428,13 @@ public class MainActivity extends Activity {
 
             // Time zone (warning only — do not block setup)
             try {
-                client.command("/system/clock/set", "=time-zone-name=Asia/Yangon");
+                List<Map<String, String>> clock =
+                        query(client, "/system/clock/print");
+                String tz = clock.isEmpty() ? ""
+                        : clock.get(0).getOrDefault("time-zone-name", "");
+                if (!"Asia/Yangon".equals(tz))
+                    client.command("/system/clock/set",
+                            "=time-zone-name=Asia/Yangon");
                 appendLog(sb, "✓ အချိန် Asia/Yangon သတ်မှတ်ပြီးပါပြီ");
             } catch (Exception e) {
                 appendLog(sb, "• အချိန် သတ်မှတ်မရပါ (ဆက်လုပ်ပါမယ်): " + e.getMessage());
@@ -3427,8 +3492,15 @@ public class MainActivity extends Activity {
             }
 
             // Bridge port
-            if (exists(client, "/interface/bridge/port/print", "?interface=wlan-hotspot")) {
+            List<Map<String, String>> bp = query(client,
+                    "/interface/bridge/port/print", "?interface=wlan-hotspot");
+            if (!bp.isEmpty()
+                    && "bridge-hotspot".equals(bp.get(0).getOrDefault("bridge", ""))) {
                 appendLog(sb, "• WiFi ကို bridge ထဲ ထည့်ပြီးသားပါ");
+            } else if (!bp.isEmpty()) {
+                throw new Exception("wlan-hotspot က တခြား bridge ("
+                        + bp.get(0).getOrDefault("bridge", "?")
+                        + ") ထဲမှာ ရှိလို့ မရွှေ့ပါ");
             } else {
                 client.command("/interface/bridge/port/add",
                         "=bridge=bridge-hotspot", "=interface=wlan-hotspot");
@@ -3446,8 +3518,15 @@ public class MainActivity extends Activity {
             }
 
             // Pool
-            if (exists(client, "/ip/pool/print", "?name=hs-pool")) {
-                appendLog(sb, "• IP pool ရှိပြီးသားပါ");
+            List<Map<String, String>> pool =
+                    query(client, "/ip/pool/print", "?name=hs-pool");
+            if (!pool.isEmpty()) {
+                if (!"10.5.50.10-10.5.50.254".equals(
+                        pool.get(0).getOrDefault("ranges", "")))
+                    client.command("/ip/pool/set",
+                            "=.id=" + pool.get(0).get(".id"),
+                            "=ranges=10.5.50.10-10.5.50.254");
+                appendLog(sb, "• IP pool စစ်ပြီး/ပြင်ပြီးပါပြီ");
             } else {
                 client.command("/ip/pool/add",
                         "=name=hs-pool", "=ranges=10.5.50.10-10.5.50.254");
@@ -3467,13 +3546,20 @@ public class MainActivity extends Activity {
                 appendLog(sb, "✓ DHCP ဆောက်ပြီးပါပြီ");
             } else {
                 client.command("/ip/dhcp-server/set",
-                        "=.id=" + dhcp.get(0).get(".id"), "=disabled=no");
-                appendLog(sb, "• DHCP ရှိပြီးသား၊ ဖွင့်ထားပါတယ်");
+                        "=.id=" + dhcp.get(0).get(".id"),
+                        "=interface=bridge-hotspot",
+                        "=address-pool=hs-pool", "=disabled=no");
+                appendLog(sb, "• DHCP စစ်ပြီး/ပြင်ပြီးပါပြီ");
             }
 
             // DHCP network
-            if (exists(client, "/ip/dhcp-server/network/print", "?address=10.5.50.0/24")) {
-                appendLog(sb, "• DHCP network ရှိပြီးသားပါ");
+            List<Map<String, String>> dnet = query(client,
+                    "/ip/dhcp-server/network/print", "?address=10.5.50.0/24");
+            if (!dnet.isEmpty()) {
+                client.command("/ip/dhcp-server/network/set",
+                        "=.id=" + dnet.get(0).get(".id"),
+                        "=gateway=10.5.50.1", "=dns-server=10.5.50.1");
+                appendLog(sb, "• DHCP network စစ်ပြီး/ပြင်ပြီးပါပြီ");
             } else {
                 client.command("/ip/dhcp-server/network/add",
                         "=address=10.5.50.0/24",
@@ -3482,27 +3568,45 @@ public class MainActivity extends Activity {
                 appendLog(sb, "✓ DHCP network ဆောက်ပြီးပါပြီ");
             }
 
-            // Block DNS queries from the WAN before opening remote requests
+            final String wanIface = detectWanInterface(client);
+            appendLog(sb, "• WAN interface: " + wanIface);
+            boolean dnsBlocked = false;
             try {
-                blockWanDns(client, "udp");
-                blockWanDns(client, "tcp");
+                blockWanDns(client, "udp", wanIface);
+                blockWanDns(client, "tcp", wanIface);
+                dnsBlocked = true;
                 appendLog(sb, "✓ WAN ဘက် DNS ပိတ်ပြီးပါပြီ");
             } catch (Exception e) {
                 appendLog(sb, "⚠ WAN ဘက် DNS ပိတ်မရပါ: " + e.getMessage());
             }
-
-            // DNS (warning only)
             try {
-                client.command("/ip/dns/set",
-                        "=servers=8.8.8.8,1.1.1.1", "=allow-remote-requests=yes");
-                appendLog(sb, "✓ DNS သတ်မှတ်ပြီးပါပြီ");
+                List<Map<String, String>> dns =
+                        query(client, "/ip/dns/print");
+                String servers = dns.isEmpty() ? ""
+                        : dns.get(0).getOrDefault("servers", "");
+                if (servers.isEmpty())
+                    client.command("/ip/dns/set",
+                            "=servers=8.8.8.8,1.1.1.1");
+                if (dnsBlocked)
+                    client.command("/ip/dns/set",
+                            "=allow-remote-requests=yes");
+                else
+                    appendLog(sb, "⚠ WAN DNS မပိတ်ရလို့ remote DNS "
+                            + "မဖွင့်ပါ");
+                appendLog(sb, "✓ DNS စစ်ပြီးပါပြီ");
             } catch (Exception e) {
                 appendLog(sb, "• DNS သတ်မှတ်မရပါ (ဆက်လုပ်ပါမယ်): " + e.getMessage());
             }
 
             // Hotspot server profile
-            if (exists(client, "/ip/hotspot/profile/print", "?name=hsprof")) {
-                appendLog(sb, "• Hotspot profile ရှိပြီးသားပါ");
+            List<Map<String, String>> hprof = query(client,
+                    "/ip/hotspot/profile/print", "?name=hsprof");
+            if (!hprof.isEmpty()) {
+                client.command("/ip/hotspot/profile/set",
+                        "=.id=" + hprof.get(0).get(".id"),
+                        "=hotspot-address=10.5.50.1",
+                        "=login-by=http-chap,http-pap,cookie");
+                appendLog(sb, "• Hotspot profile စစ်ပြီး/ပြင်ပြီးပါပြီ");
             } else {
                 client.command("/ip/hotspot/profile/add",
                         "=name=hsprof",
@@ -3525,34 +3629,59 @@ public class MainActivity extends Activity {
                 appendLog(sb, "✓ Hotspot server ဆောက်ပြီးပါပြီ");
             } else {
                 client.command("/ip/hotspot/set",
-                        "=.id=" + hs.get(0).get(".id"), "=disabled=no");
-                appendLog(sb, "• Hotspot server ရှိပြီးသား၊ ဖွင့်ထားပါတယ်");
+                        "=.id=" + hs.get(0).get(".id"),
+                        "=interface=bridge-hotspot",
+                        "=address-pool=hs-pool", "=profile=hsprof",
+                        "=disabled=no");
+                appendLog(sb, "• Hotspot server စစ်ပြီး/ပြင်ပြီးပါပြီ");
             }
 
             // NAT
-            if (exists(client, "/ip/firewall/nat/print", "?comment=MobileMasterVoucher")) {
-                appendLog(sb, "• Internet ထွက်ဖို့ NAT ရှိပြီးသားပါ");
+            List<Map<String, String>> nat = query(client,
+                    "/ip/firewall/nat/print", "?comment=MobileMasterVoucher");
+            if (!nat.isEmpty()) {
+                client.command("/ip/firewall/nat/set",
+                        "=.id=" + nat.get(0).get(".id"),
+                        "=chain=srcnat", "=src-address=10.5.50.0/24",
+                        "=out-interface=" + wanIface,
+                        "=action=masquerade", "=disabled=no");
+                appendLog(sb, "• NAT စစ်ပြီး/ပြင်ပြီးပါပြီ");
             } else {
                 client.command("/ip/firewall/nat/add",
                         "=chain=srcnat",
                         "=src-address=10.5.50.0/24",
-                        "=out-interface=ether1",
+                        "=out-interface=" + wanIface,
                         "=action=masquerade",
                         "=comment=MobileMasterVoucher");
                 appendLog(sb, "✓ Internet ထွက်ဖို့ NAT ဆောက်ပြီးပါပြီ");
             }
 
             // Protect shop LAN from voucher users
-            if (exists(client, "/ip/firewall/filter/print",
-                    "?comment=MobileMasterVoucher-ProtectLAN")) {
-                appendLog(sb, "• ဆိုင် network ကာကွယ်မှု ရှိပြီးသားပါ");
-            } else {
-                client.command("/ip/firewall/filter/add",
-                        "=chain=forward",
-                        "=src-address=10.5.50.0/24",
+            List<Map<String, String>> protect = query(client,
+                    "/ip/firewall/filter/print",
+                    "?comment=MobileMasterVoucher-ProtectLAN");
+            if (!protect.isEmpty()) {
+                client.command("/ip/firewall/filter/set",
+                        "=.id=" + protect.get(0).get(".id"),
+                        "=chain=forward", "=src-address=10.5.50.0/24",
                         "=dst-address=192.168.88.0/24",
-                        "=action=drop",
-                        "=comment=MobileMasterVoucher-ProtectLAN");
+                        "=action=drop", "=disabled=no");
+                appendLog(sb, "• ဆိုင် network ကာကွယ်မှု စစ်ပြီးပါပြီ");
+            } else {
+                List<String> words = new ArrayList<>(java.util.Arrays.asList(
+                        "/ip/firewall/filter/add", "=chain=forward",
+                        "=src-address=10.5.50.0/24",
+                        "=dst-address=192.168.88.0/24", "=action=drop",
+                        "=comment=MobileMasterVoucher-ProtectLAN"));
+                for (Map<String, String> r :
+                        query(client, "/ip/firewall/filter/print")) {
+                    if (!"yes".equals(r.getOrDefault("dynamic", "no"))
+                            && "forward".equals(r.getOrDefault("chain", ""))) {
+                        words.add("=place-before=" + r.get(".id"));
+                        break;
+                    }
+                }
+                client.command(words.toArray(new String[0]));
                 appendLog(sb, "✓ ဆိုင် network ကာကွယ်မှု ဆောက်ပြီးပါပြီ");
             }
 
@@ -3570,11 +3699,22 @@ public class MainActivity extends Activity {
     }
 
     /** Drop rule for port 53 on ether1, placed above the static rules. */
-    private void blockWanDns(MikroTikClient client, String proto) throws Exception {
+    private void blockWanDns(MikroTikClient client, String proto,
+                             String wanIface) throws Exception {
         String comment = "MobileMasterVoucher-BlockDNS-" + proto;
-        if (exists(client, "/ip/firewall/filter/print", "?comment=" + comment)) return;
+        List<Map<String, String>> old = query(client,
+                "/ip/firewall/filter/print", "?comment=" + comment);
+        if (!old.isEmpty()) {
+            client.command("/ip/firewall/filter/set",
+                    "=.id=" + old.get(0).get(".id"),
+                    "=chain=input", "=in-interface=" + wanIface,
+                    "=protocol=" + proto, "=dst-port=53",
+                    "=action=drop", "=disabled=no");
+            return;
+        }
         List<String> words = new java.util.ArrayList<>(java.util.Arrays.asList(
-                "/ip/firewall/filter/add", "=chain=input", "=in-interface=ether1",
+                "/ip/firewall/filter/add", "=chain=input",
+                "=in-interface=" + wanIface,
                 "=protocol=" + proto, "=dst-port=53", "=action=drop",
                 "=comment=" + comment));
         for (Map<String, String> r : client.command("/ip/firewall/filter/print").rows) {
@@ -3586,26 +3726,23 @@ public class MainActivity extends Activity {
         client.command(words.toArray(new String[0]));
     }
 
-    /** Add profile, falling back to minimal args if an optional
-     *  property is rejected. Duplicate/invalid traps still propagate. */
+    /** Add profile with full protections. No silent minimal fallback:
+     *  a trap is reported so shared-users/MAC settings are never
+     *  dropped without the user knowing. */
     private void addProfile(MikroTikClient client, Pkg p) throws Exception {
-        try {
-            client.command(PlanLogic.profileAddArgs(p.profile, p.rate, p.price,
-                    p.sharedUsers, p.macBind));
-        } catch (MikroTikClient.MikroTikException e) {
-            String m = e.getMessage() == null ? "" : e.getMessage().toLowerCase(Locale.US);
-            if (m.contains("already")) throw e;
-            client.command(PlanLogic.profileAddArgsMinimal(p.profile, p.rate));
-        }
+        if (p.rate == null || p.rate.trim().isEmpty())
+            throw new Exception("ပလန် \"" + p.name + "\" မှာ Speed "
+                    + "မထည့်ရသေးပါ။ ပလန်ကို ပြင်ပြီး Speed ထည့်ပါ။");
+        client.command(PlanLogic.profileAddArgs(p.profile, p.rate, p.price,
+                1, true));
     }
 
     private void setProfile(MikroTikClient client, String id, Pkg p) throws Exception {
-        try {
-            client.command(PlanLogic.profileSetArgs(id, p.rate, p.price,
-                    p.sharedUsers, p.macBind));
-        } catch (MikroTikClient.MikroTikException e) {
-            client.command(PlanLogic.profileSetArgsMinimal(id, p.rate));
-        }
+        if (p.rate == null || p.rate.trim().isEmpty())
+            throw new Exception("ပလန် \"" + p.name + "\" မှာ Speed "
+                    + "မထည့်ရသေးပါ။ ပလန်ကို ပြင်ပြီး Speed ထည့်ပါ။");
+        client.command(PlanLogic.profileSetArgs(id, p.rate, p.price,
+                1, true));
     }
 
     /**
@@ -3625,17 +3762,14 @@ public class MainActivity extends Activity {
         return "updated";
     }
 
-    /** Create the hotspot user profile if missing, else update speed/shared.
-     *  Used by setup/voucher generation: profiles created by other apps
-     *  (non-MM- and not explicitly edited in the plan form) are untouched. */
+    /** Create the hotspot user profile if missing, else sync it to the
+     *  app plan (speed, shared-users=1, MAC cookie). on-login script is
+     *  not touched by profileSetArgs, so MMV2 binding is preserved. */
     private void ensureProfile(MikroTikClient client, Pkg p) throws Exception {
         List<Map<String, String>> rows =
                 query(client, "/ip/hotspot/user/profile/print", "?name=" + p.profile);
-        if (rows.isEmpty()) {
-            addProfile(client, p);
-        } else if (p.profile.startsWith("MM-")) {
-            setProfile(client, rows.get(0).get(".id"), p);
-        }
+        if (rows.isEmpty()) addProfile(client, p);
+        else setProfile(client, rows.get(0).get(".id"), p);
     }
 
     // ------------------------------------------------------------- vouchers
@@ -3668,9 +3802,7 @@ public class MainActivity extends Activity {
             return;
         }
         final int count = qtyBox;
-        final int loginType = createLoginSpinner == null
-                ? VoucherLogic.LOGIN_SINGLE
-                : createLoginSpinner.getSelectedItemPosition();
+        final int loginType = VoucherLogic.LOGIN_SINGLE;
         final int codeType = createCodeTypeSpinner == null
                 ? VoucherLogic.CODE_ALNUM
                 : createCodeTypeSpinner.getSelectedItemPosition();
@@ -3737,9 +3869,11 @@ public class MainActivity extends Activity {
             String failReason = "";
             try {
                 ensureProfile(client, pkg);
+                ensureValiditySystem(client);
                 String batch = new SimpleDateFormat("yyyy-MM-dd HH:mm",
                         Locale.US).format(new Date());
-                String comment = VoucherLogic.batchComment(pkg.price, batch);
+                String comment = ValidityLogic.voucherComment(pkg.price,
+                        batch, pkg.limit, pkg.expiryMode == 0);
                 java.util.Set<String> used = new HashSet<>();
                 synchronized (allVouchers) {
                     for (Map<String, String> r : allVouchers)
@@ -3753,12 +3887,6 @@ public class MainActivity extends Activity {
                                 random, codeType, codeLen);
                         if (used.contains(user)) continue;
                         String pass = user;
-                        if (loginType == VoucherLogic.LOGIN_SEPARATE) {
-                            do {
-                                pass = VoucherLogic.generateCode(
-                                        random, codeType, codeLen);
-                            } while (pass.equals(user));
-                        }
                         try {
                             client.command(VoucherLogic.userAddArgs(
                                     user, pass, pkg.profile, pkg.limit,
@@ -3797,10 +3925,7 @@ public class MainActivity extends Activity {
                 lastShareText = buildShareText(created, pkg, loginType);
                 StringBuilder display = new StringBuilder(pkg.label).append("\n");
                 for (String[] pair : created) {
-                    display.append(pair[0]);
-                    if (loginType == VoucherLogic.LOGIN_SEPARATE)
-                        display.append("  /  ").append(pair[1]);
-                    display.append("\n");
+                    display.append(pair[0]).append("\n");
                 }
                 ui.post(() -> codesView.setText(display.toString()));
                 try { fetchVouchersQuiet(client); } catch (Exception ignored) { }
@@ -3855,12 +3980,7 @@ public class MainActivity extends Activity {
         share.append(shopName()).append(" WiFi\n");
         share.append("ပလန်: ").append(planSummary(pkg)).append("\n");
         share.append("WiFi နာမည်: ").append(wifiName()).append("\n");
-        if (loginType == VoucherLogic.LOGIN_SEPARATE) {
-            share.append("Username / Password:\n");
-            for (String[] pair : created)
-                share.append(pair[0]).append("  /  ").append(pair[1]).append("\n");
-            share.append("WiFi ချိတ်ပြီး Username နဲ့ Password ထည့်ပါ။");
-        } else {
+        {
             share.append("Code");
             if (created.size() > 1) share.append(" များ");
             share.append(":\n");
@@ -3875,15 +3995,29 @@ public class MainActivity extends Activity {
         if (!lastCreated.isEmpty() && lastCreatedPkg != null)
             lastShareText = buildShareText(lastCreated, lastCreatedPkg,
                     lastLoginType);
-        markPrinted(lastCodes);
         if (lastShareText.isEmpty()) {
             toast("အရင် ဘောက်ချာ ထုတ်ပါ");
             return;
         }
+        final List<String> codes = new ArrayList<>(lastCodes);
         Intent intent = new Intent(Intent.ACTION_SEND);
         intent.setType("text/plain");
         intent.putExtra(Intent.EXTRA_TEXT, lastShareText);
         startActivity(Intent.createChooser(intent, "Voucher ပို့ရန်"));
+        confirmShared(codes);
+    }
+
+    /** Mark printed/sold only after the user confirms the share/print
+     *  actually happened (chooser/Print cancel must not mark). */
+    private void confirmShared(final List<String> codes) {
+        if (codes == null || codes.isEmpty()) return;
+        dlg().setTitle("ပို့ပြီးပြီလား?")
+                .setMessage("Code " + codes.size() + " ခုကို customer ဆီ "
+                        + "ပို့ပြီးရင် \"ပို့ပြီး မှတ်မယ်\" နှိပ်ပါ။ "
+                        + "မပို့ရသေးရင် မမှတ်ပါနဲ့။")
+                .setPositiveButton("ပို့ပြီး မှတ်မယ်",
+                        (d, w) -> markPrinted(codes))
+                .setNegativeButton("မပို့ရသေးပါ", null).show();
     }
 
     // ------------------------------------------------------ plan cards
@@ -4018,18 +4152,18 @@ public class MainActivity extends Activity {
             durField.setText(String.valueOf(lim[0]));
             unitSpinner.setSelection(lim[1] == 1 ? 0 : 1);
         } else {
-            durField.setText("1");
+            durField.setText("");
             unitSpinner.setSelection(0);
         }
         priceField.setText(p.price > 0 ? String.valueOf(p.price) : "");
         double down = PlanLogic.downloadFromRate(p.rate);
         double up = PlanLogic.uploadFromRate(p.rate);
-        speedField.setText(down > 0 ? PlanLogic.formatSpeed(down) : "5");
-        uploadField.setText(up > 0 ? PlanLogic.formatSpeed(up) : "5");
-        userLimitField.setText(String.valueOf(Math.max(1, p.sharedUsers)));
+        speedField.setText(down > 0 ? PlanLogic.formatSpeed(down) : "");
+        uploadField.setText(up > 0 ? PlanLogic.formatSpeed(up) : "");
+        userLimitField.setText("1");
         planTypeSpinner.setSelection(Math.max(0, Math.min(2, p.planType)));
         expirySpinner.setSelection(Math.max(0, Math.min(1, p.expiryMode)));
-        macBindCheck.setChecked(p.macBind);
+        macBindCheck.setChecked(true);
         dataField.setText(PlanLogic.formatSpeed(p.dataGb));
         for (EditText f : new EditText[]{nameField, durField, priceField,
                 speedField, uploadField, userLimitField, dataField}) f.setError(null);
@@ -4061,20 +4195,16 @@ public class MainActivity extends Activity {
                     for (Pkg p : packages)
                         if (p.profile.equalsIgnoreCase(name)) known = true;
                     if (!known) {
+                        // Import exactly what the router says. Unlimited
+                        // rate stays blank and unknown duration stays
+                        // blank (edit required) — never invent 5M/1d,
+                        // and session-timeout is NOT voucher validity.
                         String rate = r.getOrDefault("rate-limit", "");
-                        double spd = PlanLogic.speedFromRate(rate);
-                        if (spd <= 0) rate = "5M/5M";
-                        String limit = "1d";
-                        int[] lim = PlanLogic.parseLimit(
-                                r.getOrDefault("session-timeout", ""));
-                        if (lim != null)
-                            limit = PlanLogic.limitString(lim[0], lim[1] == 1);
                         Pkg imported = new Pkg(name + " — ဈေးမထည့်ရသေး",
-                                name, limit, 0, rate, name, 0);
-                        imported.sharedUsers = Math.max(1,
-                                parseNum(r.getOrDefault("shared-users", "1")));
-                        imported.macBind = !"no".equals(
-                                r.getOrDefault("add-mac-cookie", "yes"));
+                                name, "", 0, rate, name, 0);
+                        imported.sharedUsers = 1;
+                        imported.macBind = true;
+                        imported.expiryMode = 1; // uptime until edited
                         packages.add(imported);
                         added++;
                     }
@@ -4183,7 +4313,8 @@ public class MainActivity extends Activity {
         List<Map<String, String>> rows = query(client,
                 "/ip/hotspot/user/print",
                 "=.proplist=.id,name,profile,uptime,limit-uptime,bytes-in,"
-                        + "bytes-out,limit-bytes-total,disabled,comment");
+                        + "bytes-out,limit-bytes-total,disabled,comment,"
+                        + "mac-address");
         java.util.Set<String> online = new HashSet<>();
         try {
             for (Map<String, String> a : query(client,
@@ -4438,22 +4569,68 @@ public class MainActivity extends Activity {
     private void voucherActions(Map<String, String> r) {
         String code = r.getOrDefault("name", "");
         String profile = r.getOrDefault("profile", "");
-        dlg().setTitle(code + "  •  " + profile)
-                .setItems(new String[]{"Share / ပို့မယ်", "🗑 ဖျက်မယ်"}, (d, which) -> {
+        String expiry = ValidityLogic.expiryWallText(
+                r.getOrDefault("comment", ""));
+        String title = code + "  •  " + profile
+                + (expiry.isEmpty() ? "" : "\nသက်တမ်းကုန်မယ်: " + expiry);
+        dlg().setTitle(title)
+                .setItems(new String[]{"Share / ပို့မယ်",
+                        "📱 Device အသစ် ပြောင်းမယ် (Reset)",
+                        "🗑 ဖျက်မယ်"}, (d, which) -> {
                     if (which == 0) {
-                        markPrinted(java.util.Collections.singletonList(code));
                         Intent intent = new Intent(Intent.ACTION_SEND);
                         intent.setType("text/plain");
                         intent.putExtra(Intent.EXTRA_TEXT,
-                                "Mobile Master WiFi\nပလန်: " + profile
+                                shopName() + " WiFi\nပလန်: " + profile
                                         + "\nCode: " + code
-                                        + "\nWiFi ချိတ်ပြီး code ထည့်ပါ။");
+                                        + "\nWiFi ချိတ်ပြီး code ထည့်ပါ။ "
+                                        + "Code တခုကို ဖုန်းတလုံးပဲ သုံးလို့ရပါတယ်။");
                         startActivity(Intent.createChooser(intent, "Voucher ပို့ရန်"));
+                        confirmShared(java.util.Collections.singletonList(code));
+                    } else if (which == 1) {
+                        resetVoucherDevice(r);
                     } else {
                         confirmVoucherDelete(r);
                     }
                 })
                 .show();
+    }
+
+    /** Clear MAC binding only; validity EXP in comment is kept. */
+    private void resetVoucherDevice(Map<String, String> r) {
+        final String code = r.getOrDefault("name", "");
+        dlg().setTitle("Device အသစ် ပြောင်းမလား?")
+                .setMessage("Code " + code + " ကို device အသစ်မှာ "
+                        + "သုံးလို့ရအောင် အရင် device တွဲထားတာကို "
+                        + "ဖြုတ်ပါမယ်။\n\nသက်တမ်းက မူလအတိုင်းပဲ "
+                        + "ဆက်တွက်ပါမယ် (အစက ပြန်မစပါ)။")
+                .setPositiveButton("Reset လုပ်မယ်", (d, w) ->
+                        withClient("Device reset လုပ်နေပါတယ်", client -> {
+                            List<Map<String, String>> rows = query(client,
+                                    "/ip/hotspot/user/print", "?name=" + code);
+                            if (rows.isEmpty())
+                                throw new Exception("Code မတွေ့ပါ: " + code);
+                            client.command("/ip/hotspot/user/set",
+                                    "=.id=" + rows.get(0).get(".id"),
+                                    "=mac-address=00:00:00:00:00:00");
+                            removeSessionsForUser(client, code);
+                            fetchVouchersQuiet(client);
+                            ui.post(() -> infoDialog("✅ Reset ပြီးပါပြီ",
+                                    "Code " + code + " ကို device အသစ်မှာ "
+                                    + "ပထမဆုံး ဝင်တဲ့ device နဲ့ "
+                                    + "အလိုအလျောက် ပြန်တွဲပါမယ်။"));
+                        }))
+                .setNegativeButton("မလုပ်တော့ပါ", null).show();
+    }
+
+    private void removeSessionsForUser(MikroTikClient client, String user)
+            throws Exception {
+        for (String cmd : new String[]{"/ip/hotspot/active/print",
+                "/ip/hotspot/cookie/print"}) {
+            String remove = cmd.replace("/print", "/remove");
+            for (Map<String, String> a : query(client, cmd, "?user=" + user))
+                client.command(remove, "=.id=" + a.get(".id"));
+        }
     }
 
     private List<Map<String, String>> selectedVoucherRows() {
@@ -4498,7 +4675,6 @@ public class MainActivity extends Activity {
     private void shareSelected() {
         if (selectedCodes.isEmpty()) { toast("ဘောက်ချာ အရင် ရွေးပါ"); return; }
         List<String> codes = new ArrayList<>(selectedCodes);
-        markPrinted(codes);
         StringBuilder sb = new StringBuilder();
         sb.append(shopName()).append(" WiFi\nCode များ:\n");
         for (String code : codes) sb.append(code).append("\n");
@@ -4511,6 +4687,7 @@ public class MainActivity extends Activity {
         intent.setType("text/plain");
         intent.putExtra(Intent.EXTRA_TEXT, lastShareText);
         startActivity(Intent.createChooser(intent, "Voucher ပို့ရန်"));
+        confirmShared(codes);
     }
 
     private void printSelected() {
@@ -4544,27 +4721,38 @@ public class MainActivity extends Activity {
 
     private void removeVoucherOnRouter(MikroTikClient client,
                                        Map<String, String> r) throws Exception {
+        String name = r.getOrDefault("name", "");
+        // Kill live session + cookie first so the customer is cut now,
+        // and remove any old per-user expiry scheduler so a reused code
+        // is not disabled early by a stale scheduler.
+        if (!name.isEmpty()) {
+            removeSessionsForUser(client, name);
+            for (Map<String, String> sch : query(client,
+                    "/system/scheduler/print",
+                    "?name=" + ValidityLogic.oldSchedulerName(name)))
+                client.command("/system/scheduler/remove",
+                        "=.id=" + sch.get(".id"));
+        }
         String id = r.get(".id");
         if (id == null || id.isEmpty()) {
             List<Map<String, String>> rows = query(client,
-                    "/ip/hotspot/user/print",
-                    "?name=" + r.getOrDefault("name", ""));
+                    "/ip/hotspot/user/print", "?name=" + name);
             if (rows.isEmpty()) return;
             id = rows.get(0).get(".id");
         }
         client.command("/ip/hotspot/user/remove", "=.id=" + id);
+        // Deleted codes must not stay printable/shareable.
+        lastCodes.remove(name);
+        lastCreated.removeIf(pair -> pair[0].equals(name));
+        forgetPrinted(name);
     }
 
     /** Bulk clean: expired / used vouchers only, count + confirm first. */
     private void bulkDeleteDialog() {
-        int expired = 0, used = 0;
+        int expired = 0;
         synchronized (allVouchers) {
-            for (Map<String, String> r : allVouchers) {
-                int st = voucherStatus(r);
-                if (st == VoucherLogic.EXPIRED) expired++;
-                else if (st == VoucherLogic.IN_USE
-                        || st == VoucherLogic.ONLINE) used++;
-            }
+            for (Map<String, String> r : allVouchers)
+                if (voucherStatus(r) == VoucherLogic.EXPIRED) expired++;
         }
         if (allVouchers.isEmpty()) {
             dlg().setTitle("ဘောက်ချာ ရှင်းမယ်")
@@ -4574,13 +4762,13 @@ public class MainActivity extends Activity {
                     .setNegativeButton("မလုပ်တော့ပါ", null).show();
             return;
         }
-        final int fExpired = expired, fUsed = used;
+        final int fExpired = expired;
         dlg().setTitle("🗑 ဘောက်ချာများ ရှင်းမယ်")
-                .setItems(new String[]{
-                        "သက်တမ်းကုန် ဘောက်ချာများ ဖျက်မယ် (" + expired + " ခု)",
-                        "သုံးပြီး ဘောက်ချာများ ဖျက်မယ် (" + used + " ခု)"},
-                        (d, which) -> confirmBulkDelete(which == 0,
-                                which == 0 ? fExpired : fUsed))
+                .setMessage("သက်တမ်းကုန်ပြီးသား ဘောက်ချာ " + expired
+                        + " ခုကိုပဲ ဖျက်ပါမယ်။\n\n"
+                        + "အခု သုံးနေသူ / သက်တမ်းကျန်သူကို မဖျက်ပါ။")
+                .setPositiveButton("သက်တမ်းကုန်တာ ဖျက်မယ်",
+                        (d, w) -> confirmBulkDelete(true, fExpired))
                 .setNegativeButton("မလုပ်တော့ပါ", null).show();
     }
 
@@ -4607,12 +4795,10 @@ public class MainActivity extends Activity {
                                 String name = r.getOrDefault("name", "");
                                 if (name.isEmpty() || name.equals("default-trial"))
                                     continue;
-                                int st = voucherStatus(r);
-                                boolean match = expiredKind
-                                        ? st == VoucherLogic.EXPIRED
-                                        : st == VoucherLogic.IN_USE
-                                                || st == VoucherLogic.ONLINE;
-                                if (!match) continue;
+                                // Re-check at delete time: only truly
+                                // expired, never online/in-use.
+                                if (voucherStatus(r)
+                                        != VoucherLogic.EXPIRED) continue;
                                 try {
                                     removeVoucherOnRouter(client, r);
                                     forgetPrinted(name);
@@ -4656,13 +4842,29 @@ public class MainActivity extends Activity {
         return col;
     }
 
+    private final List<String> customerQueryErrors =
+            java.util.Collections.synchronizedList(new ArrayList<>());
+
     private List<Map<String, String>> querySafe(MikroTikClient client,
                                                 String cmd) {
         try { return query(client, cmd); }
-        catch (Exception e) { return new ArrayList<>(); }
+        catch (Exception e) {
+            customerQueryErrors.add(cmd);
+            return new ArrayList<>();
+        }
+    }
+
+    private void warnCustomerPartial() {
+        if (!customerQueryErrors.isEmpty()) {
+            toast("⚠ အချက်အလက် တချို့ မရပါ ("
+                    + customerQueryErrors.size()
+                    + " ခု) — စာရင်း မပြည့်စုံနိုင်ပါ");
+            customerQueryErrors.clear();
+        }
     }
 
     private void fetchCustomers() {
+        customerQueryErrors.clear();
         withClient("ဖောက်သည်စာရင်း ကြည့်နေပါတယ်", client -> {
             List<Map<String, String>> active =
                     querySafe(client, "/ip/hotspot/active/print");
@@ -4685,6 +4887,7 @@ public class MainActivity extends Activity {
             activeCount = online;
             ui.post(this::renderCustomers);
             ui.post(this::updateCounts);
+            ui.post(this::warnCustomerPartial);
         });
     }
 
@@ -4898,6 +5101,27 @@ public class MainActivity extends Activity {
                 client.command("/ip/hotspot/host/remove", "=.id=" + c.hostId);
             } catch (Exception ignored) { }
         }
+        // Remove MAC/user cookie so kick cannot auto-login again.
+        if (!c.mac.isEmpty()) {
+            for (Map<String, String> r : query(client,
+                    "/ip/hotspot/cookie/print", "?mac-address=" + c.mac))
+                client.command("/ip/hotspot/cookie/remove",
+                        "=.id=" + r.get(".id"));
+        }
+        if (!c.user.isEmpty()) removeSessionsForUser(client, c.user);
+    }
+
+    private void requireOwnBinding(MikroTikClient client, String id)
+            throws Exception {
+        for (Map<String, String> r : query(client,
+                "/ip/hotspot/ip-binding/print")) {
+            if (id.equals(r.get(".id"))) {
+                if (!"MobileMaster".equals(r.getOrDefault("comment", "")))
+                    throw new Exception("ဒါက PtP/CPE စတဲ့ အခြေခံစနစ် "
+                            + "binding ဖြစ်လို့ app က မပြင်/မဖျက်ပါ။");
+                return;
+            }
+        }
     }
 
     private void setBinding(MikroTikClient client, VoucherLogic.Client c,
@@ -4905,11 +5129,13 @@ public class MainActivity extends Activity {
         if (c.mac.isEmpty())
             throw new Exception("MAC address မသိလို့ လုပ်မရပါ");
         if (!c.bindingId.isEmpty()) {
+            requireOwnBinding(client, c.bindingId);
             client.command("/ip/hotspot/ip-binding/set",
                     "=.id=" + c.bindingId, "=type=" + type,
                     "=disabled=no", "=comment=MobileMaster");
         } else {
-            client.command(VoucherLogic.bindingAddArgs(c.mac, type));
+            client.command(VoucherLogic.bindingAddArgs(c.mac, type,
+                    c.server));
         }
     }
 
@@ -4922,8 +5148,10 @@ public class MainActivity extends Activity {
                     "?mac-address=" + c.mac);
             if (!rows.isEmpty()) id = rows.get(0).get(".id");
         }
-        if (id != null && !id.isEmpty())
+        if (id != null && !id.isEmpty()) {
+            requireOwnBinding(client, id);
             client.command("/ip/hotspot/ip-binding/remove", "=.id=" + id);
+        }
     }
 
     private void speedLimitDialog(VoucherLogic.Client c) {
@@ -4961,6 +5189,7 @@ public class MainActivity extends Activity {
                             client.command(VoucherLogic.speedQueueSetArgs(
                                     c.queueId, dn, upv));
                         } else {
+                            makeLeaseStatic(client, c);
                             client.command(VoucherLogic.speedQueueAddArgs(
                                     c.ip, dn, upv));
                         }
@@ -4980,6 +5209,26 @@ public class MainActivity extends Activity {
                     });
                 })
                 .setNegativeButton("မလုပ်တော့ပါ", null).show();
+    }
+
+    private void makeLeaseStatic(MikroTikClient client,
+                                 VoucherLogic.Client c) {
+        try {
+            if (c.mac.isEmpty()) return;
+            for (Map<String, String> r : query(client,
+                    "/ip/dhcp-server/lease/print",
+                    "?mac-address=" + c.mac)) {
+                if (!"yes".equals(r.getOrDefault("dynamic", "yes")))
+                    return;
+                client.command("/ip/dhcp-server/lease/make-static",
+                        "=.id=" + r.get(".id"));
+                return;
+            }
+            toast("⚠ DHCP lease မတွေ့လို့ Speed limit က IP အပေါ် "
+                    + "မူတည်နေပါတယ်");
+        } catch (Exception e) {
+            toast("⚠ IP အသေ လုပ်မရလို့ Speed limit ရွေ့နိုင်ပါတယ်");
+        }
     }
 
     /** Quick-action lists: 0 online, 1 blocked, 2 bypassed, 3 speed. */
@@ -5091,16 +5340,27 @@ public class MainActivity extends Activity {
         long month = c.getTimeInMillis();
         SharedPreferences ledger = getSharedPreferences("sales", MODE_PRIVATE);
         SharedPreferences.Editor edit = ledger.edit();
+        java.util.Set<String> printed = printedCodes();
         synchronized (allVouchers) {
             for (Map<String, String> r : allVouchers) {
-                long at = VoucherLogic.parseLong(r.getOrDefault("_created", ""));
                 String code = r.getOrDefault("name", "");
-                if (at <= 0 || code.isEmpty() || ledger.contains(code)) continue;
-                Pkg pkg = planForProfile(r.getOrDefault("profile", ""));
-                long price = pkg != null ? pkg.price
-                        : VoucherLogic.priceFromComment(
-                                r.getOrDefault("comment", ""));
-                edit.putString(code, at + ";" + price);
+                if (code.isEmpty()) continue;
+                boolean sold = printed.contains(code)
+                        || VoucherLogic.parseLong(r.getOrDefault("bytes-in", "0"))
+                                + VoucherLogic.parseLong(r.getOrDefault("bytes-out", "0")) > 0
+                        || !"0s".equals(r.getOrDefault("uptime", "0s"));
+                if (!sold) continue; // unsold stock is not a sale
+                String key = code + "|" + r.getOrDefault("comment", "");
+                if (ledger.contains(key)) continue;
+                long at = VoucherLogic.parseLong(r.getOrDefault("_created", ""));
+                if (at <= 0) at = System.currentTimeMillis();
+                long price = VoucherLogic.priceFromComment(
+                        r.getOrDefault("comment", ""));
+                if (price <= 0) {
+                    Pkg pkg = planForProfile(r.getOrDefault("profile", ""));
+                    price = pkg != null ? pkg.price : 0;
+                }
+                edit.putString(key, at + ";" + price);
             }
         }
         edit.commit();
@@ -5114,6 +5374,7 @@ public class MainActivity extends Activity {
         }
         for (Object v : ledger.getAll().values()) {
             String[] p = v.toString().split(";");
+            if (p.length < 2) continue;
             long at = VoucherLogic.parseLong(p[0]);
             long price = VoucherLogic.parseLong(p[1]);
             if (at >= month) { monthSum += price; monthCount++; }
@@ -5123,23 +5384,6 @@ public class MainActivity extends Activity {
                 + " စောင်  •  Data " + gbText(voucherBytes));
         salesToday.setText(String.format(Locale.US, "%,d", todaySum));
         salesMonth.setText(String.format(Locale.US, "%,d", monthSum));
-    }
-
-    private void repriceSales() {
-        SharedPreferences ledger = getSharedPreferences("sales", MODE_PRIVATE);
-        SharedPreferences.Editor edit = ledger.edit();
-        synchronized (allVouchers) {
-            for (Map<String, String> r : allVouchers) {
-                String code = r.getOrDefault("name", "");
-                Pkg pkg = planForProfile(r.getOrDefault("profile", ""));
-                if (pkg == null || !ledger.contains(code)) continue;
-                String at = ledger.getString(code, "0;0").split(";")[0];
-                edit.putString(code, at + ";" + pkg.price);
-            }
-        }
-        edit.commit();
-        updateSales();
-        toast("ပြန်တွက်ပြီးပါပြီ");
     }
 
     // ---- Point data: rx+tx of the router port each Point is plugged into ----
@@ -5322,71 +5566,149 @@ public class MainActivity extends Activity {
                     float cap = 5f;
                     try { cap = Float.parseFloat(capF.getText().toString()); }
                     catch (Exception ignored) { }
+                    String cycle = new SimpleDateFormat("yyyy-MM-dd",
+                            Locale.US).format(cycleStart(day).getTime());
+                    // Keep accumulated total; only re-key the cycle.
                     sp.edit().putInt("day", day).putFloat("capTb", cap)
-                            .putString("cycle", "").apply();
+                            .putString("cycle", cycle).apply();
                     updateStarlinkCard();
                 })
                 .setNegativeButton("မလုပ်တော့", null).show();
     }
 
-    // ---- Calendar expiry: validity starts at the first login ----
-    private static final String EXPIRY_MARK = "# MMV-EXPIRY";
-    private static final String EXPIRY_SCRIPT = EXPIRY_MARK + "\n"
-            + ":local u $user\n"
-            + ":local id [/ip hotspot user find where name=$u]\n"
-            + ":if ([:len $id] > 0) do={\n"
-            + ":local lu [/ip hotspot user get $id limit-uptime]\n"
-            + ":if ([/ip hotspot user get $id uptime] = 0s && $lu > 0s && "
-            + "[:len [/system scheduler find where name=(\"mmv-\" . $u)]] = 0) do={\n"
-            + ":local ev (\"/ip hotspot user disable [find name=\\\"\" . $u . \"\\\"]; "
-            + "/ip hotspot active remove [find user=\\\"\" . $u . \"\\\"]; "
-            + "/ip hotspot cookie remove [find user=\\\"\" . $u . \"\\\"]; "
-            + "/system scheduler remove [find name=\\\"mmv-\" . $u . \"\\\"]\")\n"
-            + "/system scheduler add name=(\"mmv-\" . $u) interval=$lu "
-            + "start-date=[/system clock get date] start-time=[/system clock get time] "
-            + "on-event=$ev comment=\"MMV expiry\"\n"
-            + "}\n}";
-
-    /** Adds (on) or removes (off) the first-login expiry script on every profile. */
-    private int applyExpiryScript(MikroTikClient client, boolean on) throws Exception {
-        int changed = 0;
-        for (Map<String, String> p : query(client, "/ip/hotspot/user/profile/print")) {
-            String cur = p.getOrDefault("on-login", "");
-            String id = p.get(".id");
-            if (on && !cur.contains(EXPIRY_MARK)) {
-                client.command("/ip/hotspot/user/profile/set", "=.id=" + id,
-                        "=on-login=" + EXPIRY_SCRIPT
-                                + (cur.isEmpty() ? "" : "\n" + cur));
-                changed++;
-            } else if (!on && cur.equals(EXPIRY_SCRIPT)) {
-                client.command("/ip/hotspot/user/profile/set", "=.id=" + id,
-                        "=on-login=");
-                changed++;
-            }
+    // ---- MMV2: 1 code = 1 device + validity from first login ----
+    /** Install/verify MMV2 on every hotspot user profile + checker.
+     *  Preserves any existing on-login script; old unmarked codes are
+     *  ignored by the scripts. Throws on failure (never silent). */
+    private void ensureValiditySystem(MikroTikClient client) throws Exception {
+        List<Map<String, String>> clock =
+                query(client, "/system/clock/print");
+        String date = clock.isEmpty() ? ""
+                : clock.get(0).getOrDefault("date", "");
+        int year = ValidityLogic.clockYear(date);
+        if (year < 2024 || year > 2100)
+            throw new Exception("Router ရက်စွဲ မှားနေပါတယ် (" + date
+                    + ")။ Router clock / NTP ကို အရင် မှန်အောင် "
+                    + "လုပ်ပါ။ မဟုတ်ရင် သက်တမ်း မှားတွက်ပါမယ်။");
+        if (!prefs().getBoolean("mmv2_backup_done", false)) {
+            backupRouter(client);
+            prefs().edit().putBoolean("mmv2_backup_done", true).commit();
         }
-        return changed;
+        for (Map<String, String> prof :
+                query(client, "/ip/hotspot/user/profile/print")) {
+            String cur = prof.getOrDefault("on-login", "");
+            String merged = ValidityLogic.mergeScript(cur);
+            if (!merged.equals(cur))
+                client.command("/ip/hotspot/user/profile/set",
+                        "=.id=" + prof.get(".id"),
+                        "=on-login=" + merged);
+        }
+        List<Map<String, String>> sched = query(client,
+                "/system/scheduler/print",
+                "?name=" + ValidityLogic.CHECKER_NAME);
+        if (sched.isEmpty()) {
+            client.command("/system/scheduler/add",
+                    "=name=" + ValidityLogic.CHECKER_NAME,
+                    "=interval=30s",
+                    "=on-event=" + ValidityLogic.CHECKER_SCRIPT,
+                    "=comment=MobileMaster MMV2 validity checker",
+                    "=disabled=no");
+        } else {
+            client.command("/system/scheduler/set",
+                    "=.id=" + sched.get(0).get(".id"),
+                    "=interval=30s",
+                    "=on-event=" + ValidityLogic.CHECKER_SCRIPT,
+                    "=disabled=no");
+        }
+        prefs().edit().putBoolean("expiry_on", true).apply();
+    }
+
+    private void disableValiditySystem(MikroTikClient client) throws Exception {
+        for (Map<String, String> prof :
+                query(client, "/ip/hotspot/user/profile/print")) {
+            String cur = prof.getOrDefault("on-login", "");
+            String stripped = ValidityLogic.stripScript(cur);
+            if (!stripped.equals(cur))
+                client.command("/ip/hotspot/user/profile/set",
+                        "=.id=" + prof.get(".id"),
+                        "=on-login=" + stripped);
+        }
+        for (Map<String, String> sch : query(client,
+                "/system/scheduler/print",
+                "?name=" + ValidityLogic.CHECKER_NAME))
+            client.command("/system/scheduler/remove",
+                    "=.id=" + sch.get(".id"));
+        // Verify removal really happened.
+        for (Map<String, String> prof :
+                query(client, "/ip/hotspot/user/profile/print"))
+            if (prof.getOrDefault("on-login", "")
+                    .contains(ValidityLogic.SCRIPT_BEGIN))
+                throw new Exception("Script ဖြုတ်တာ မပြည့်စုံပါ");
+        prefs().edit().putBoolean("expiry_on", false).apply();
+    }
+
+    private void createTestCode() {
+        withClient("၃ မိနစ် စမ်းသပ် Code ထုတ်နေပါတယ်", client -> {
+            Pkg test = new Pkg("TEST 3min", "MM-TEST", "3m", 0,
+                    "5M/5M", "MM-TEST", 0);
+            test.sharedUsers = 1; test.macBind = true; test.expiryMode = 0;
+            ensureProfile(client, test);
+            ensureValiditySystem(client);
+            String code;
+            for (int i = 0; i < 50; i++) {
+                code = VoucherLogic.generateCode(random, 0, 6);
+                if (!query(client, "/ip/hotspot/user/print",
+                        "?name=" + code).isEmpty()) continue;
+                String comment = ValidityLogic.voucherComment(0,
+                        "TEST", "3m", true);
+                client.command("/ip/hotspot/user/add",
+                        "=name=" + code, "=password=" + code,
+                        "=profile=MM-TEST", "=limit-uptime=3m",
+                        "=comment=" + comment);
+                final String fCode = code;
+                ui.post(() -> infoDialog("🧪 ၃ မိနစ် စမ်းသပ် Code",
+                        "Code: " + fCode + "\n\n"
+                        + "၁။ ဖုန်း A နဲ့ ဝင်ပါ — ရရပါမယ်။\n"
+                        + "၂။ ဖုန်း B နဲ့ တူညီတဲ့ Code ဝင်ပါ — "
+                        + "မရရပါ (A logout လုပ်ပြီးလည်း မရရပါ)။\n"
+                        + "၃။ A ပထမဝင်ချိန်ကနေ ၃ မိနစ် စောင့်ပါ — "
+                        + "A ပြတ်ပြီး Code အသစ် တောင်းရပါမယ်။"));
+                return;
+            }
+            throw new Exception("Test code ထုတ်မရပါ");
+        });
     }
 
     private void expiryDialog() {
-        boolean on = prefs().getBoolean("expiry_on", false);
-        dlg().setTitle("ရက်စွဲနဲ့ သက်တမ်းကုန်စနစ်")
-                .setMessage((on ? "လက်ရှိ: ဖွင့်ထားပါတယ်\n\n" : "လက်ရှိ: ပိတ်ထားပါတယ်\n\n")
-                        + "ဘောက်ချာကို ပထမဆုံး login ဝင်တဲ့အချိန်ကစပြီး ရက်စွဲအတိုင်း "
-                        + "(ဥပမာ ၁ ရက် = ၂၄ နာရီ) ကုန်အောင် လုပ်ပါမယ်။ "
-                        + "အရင်သုံးပြီးသား ဘောက်ချာတွေကို မထိပါ။")
-                .setPositiveButton("ဖွင့်မယ်", (d, w) -> withClient("Script ထည့်နေပါတယ်",
-                        client -> {
-                            int n = applyExpiryScript(client, true);
-                            prefs().edit().putBoolean("expiry_on", true).apply();
-                            toast("✓ ပလန် " + n + " ခုမှာ ထည့်ပြီးပါပြီ");
+        boolean on = prefs().getBoolean("expiry_on", true);
+        dlg().setTitle("Code ၁ခု · Device ၁လုံး + သက်တမ်း")
+                .setMessage("လက်ရှိ: " + (on ? "ဖွင့်ထားပါတယ်" : "ပိတ်ထားပါတယ်")
+                        + "\n\nCode အသစ်တွေကိုပဲ သက်ရောက်ပါမယ်။ "
+                        + "Code တခုကို ပထမဆုံး ဝင်တဲ့ device တလုံးတည်းနဲ့ "
+                        + "တွဲပါမယ်။ သက်တမ်းပလန်က ပထမဝင်ချိန်ကနေ "
+                        + "ရက်စွဲအတိုင်း (offline အချိန်ပါ) ကုန်ပါမယ်။ "
+                        + "အရင် Code အဟောင်းတွေကို မထိပါ။")
+                .setPositiveButton("ဖွင့် / စစ်မယ်", (d, w) ->
+                        withClient("MMV2 စစ်နေပါတယ်", client -> {
+                            ensureValiditySystem(client);
+                            ui.post(() -> infoDialog("✅ ဖွင့်ပြီး စစ်ပြီး",
+                                    "Device တွဲစနစ်နဲ့ သက်တမ်းစနစ် "
+                                    + "အလုပ်လုပ်နေပါတယ်။"));
                         }))
-                .setNeutralButton("ပိတ်မယ်", (d, w) -> withClient("Script ဖြုတ်နေပါတယ်",
-                        client -> {
-                            applyExpiryScript(client, false);
-                            prefs().edit().putBoolean("expiry_on", false).apply();
-                            toast("ပိတ်ပြီးပါပြီ");
-                        }))
-                .setNegativeButton("မလုပ်တော့", null).show();
+                .setNeutralButton("🧪 ၃ မိနစ် Test Code", (d, w) -> createTestCode())
+                .setNegativeButton("ပိတ်မယ်", (d, w) ->
+                        dlg().setTitle("သေချာလား? ⚠")
+                                .setMessage("ပိတ်လိုက်ရင် Code အသစ်တွေ "
+                                        + "device မတွဲတော့ဘဲ သက်တမ်းလည်း "
+                                        + "မကုန်တော့ပါ။")
+                                .setPositiveButton("ပိတ်မယ်", (d2, w2) ->
+                                        withClient("MMV2 ဖြုတ်နေပါတယ်",
+                                                client -> {
+                                                    disableValiditySystem(client);
+                                                    toast("ပိတ်ပြီး စစ်ပြီးပါပြီ");
+                                                }))
+                                .setNegativeButton("မပိတ်တော့ပါ", null).show())
+                .show();
     }
 
     // ---- Daily usage per voucher (delta between refreshes, kept 60 days) ----
@@ -5478,7 +5800,9 @@ public class MainActivity extends Activity {
         for (Map.Entry<String, ?> e : getSharedPreferences("sales", MODE_PRIVATE)
                 .getAll().entrySet()) {
             String[] p = e.getValue().toString().split(";");
-            sb.append(e.getKey()).append(',')
+            if (p.length < 2) continue;
+            String code = e.getKey().split("\\|", 2)[0];
+            sb.append(code).append(',')
                     .append(f.format(new Date(VoucherLogic.parseLong(p[0]))))
                     .append(',').append(p[1]).append('\n');
         }
@@ -5550,14 +5874,35 @@ public class MainActivity extends Activity {
     }
 
     private void setPinDialog() {
-        EditText e = field("", InputType.TYPE_CLASS_NUMBER);
-        dlg().setTitle("PIN အသစ် (ဗလာထားရင် ပိတ်ပါမယ်)").setView(e)
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(18), dp(6), dp(18), 0);
+        box.addView(note("PIN အသစ် နှစ်ခါ ထည့်ပါ (အနည်းဆုံး ၄ လုံး)။ "
+                + "နှစ်ကွက်လုံး ဗလာထားရင် PIN ပိတ်ပါမယ်။"));
+        EditText e1 = field("", InputType.TYPE_CLASS_NUMBER
+                | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        EditText e2 = field("", InputType.TYPE_CLASS_NUMBER
+                | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        box.addView(label("PIN အသစ်")); box.addView(e1);
+        box.addView(label("PIN ထပ်ထည့်ပါ")); box.addView(e2);
+        dlg().setTitle("PIN သတ်မှတ်မယ်").setView(box)
                 .setPositiveButton("သိမ်းမယ်", (d, w) -> {
+                    String p1 = e1.getText().toString();
+                    String p2 = e2.getText().toString();
+                    if (!p1.equals(p2)) {
+                        toast("PIN နှစ်ခု မတူပါ။ ပြန်ထည့်ပါ။");
+                        return;
+                    }
+                    if (!p1.isEmpty() && p1.length() < 4) {
+                        toast("PIN အနည်းဆုံး ၄ လုံး ထည့်ပါ။");
+                        return;
+                    }
                     try {
-                        String p = e.getText().toString();
                         prefs().edit().putString("pin_enc",
-                                p.isEmpty() ? "" : SecretStore.encrypt(p)).apply();
-                        toast("သိမ်းပြီးပါပြီ");
+                                p1.isEmpty() ? "" : SecretStore.encrypt(p1))
+                                .commit();
+                        toast(p1.isEmpty() ? "PIN ပိတ်ပြီးပါပြီ"
+                                : "PIN သိမ်းပြီးပါပြီ");
                     } catch (Exception ex) {
                         toast("PIN သိမ်းမရပါ");
                     }
@@ -5665,7 +6010,7 @@ public class MainActivity extends Activity {
 
     private void accountDialog() {
         infoDialog("အကောင့်အချက်အလက်",
-                "Mobile Master Voucher\nVersion 3.9\n\n"
+                "Mobile Master Voucher\nVersion " + appVersion() + "\n\n"
                 + "ဒီ app က Local app ပါ — account ဖွင့်ရန် မလိုပါ၊ "
                 + "လစဉ်ကြေး / သက်တမ်းကုန်တာ မရှိပါ။\n\n"
                 + "Router IP: " + ipField.getText().toString().trim() + "\n"
@@ -5701,23 +6046,26 @@ public class MainActivity extends Activity {
     }
 
     private void salesDialog() {
-        java.util.Map<String, Integer> priceByProfile = new java.util.HashMap<>();
-        for (Pkg pkg : packages) priceByProfile.put(pkg.profile, pkg.price);
-        long total = 0; int sold = 0, used = 0;
+        long[] sum;
+        int used = 0, totalCodes;
         synchronized (allVouchers) {
+            sum = VoucherLogic.salesSummary(
+                    new ArrayList<>(allVouchers), printedCodes());
+            totalCodes = allVouchers.size();
             for (Map<String, String> r : allVouchers) {
-                Integer price = priceByProfile.get(r.getOrDefault("profile", ""));
-                if (price != null && price > 0) { total += price; sold++; }
                 int vst = voucherStatus(r);
                 if (vst == VoucherLogic.IN_USE
                         || vst == VoucherLogic.ONLINE) used++;
             }
         }
         infoDialog("ငွေစာရင်း",
-                "ဘောက်ချာစာရင်းထဲက ခန့်မှန်း ငွေစာရင်းပါ။\n\n"
-                + "ဘောက်ချာ စုစုပေါင်း: " + sold + " ခု\n"
+                "ရောင်းပြီး (print/ပို့ပြီး သို့မဟုတ် သုံးပြီး) "
+                + "ဘောက်ချာကိုပဲ တွက်ပါတယ်။ မရောင်းရသေးတဲ့ "
+                + "stock ကို မတွက်ပါ။\n\n"
+                + "ဘောက်ချာ စုစုပေါင်း: " + totalCodes + " ခု\n"
+                + "ရောင်းပြီး: " + sum[0] + " ခု\n"
                 + "သုံးနေပြီး/သုံးပြီး: " + used + " ခု\n"
-                + "ခန့်မှန်း တန်ဖိုး: " + myNum(total) + " ကျပ်\n\n"
+                + "ရောင်းရငွေ: " + myNum(sum[1]) + " ကျပ်\n\n"
                 + "စာရင်း အသစ်ကြည့်ချင်ရင် ဘောက်ချာစာမျက်နှာမှာ "
                 + "\"ပြန်ကြည့်မယ်\" အရင် နှိပ်ပါ။");
     }
@@ -5768,7 +6116,8 @@ public class MainActivity extends Activity {
                 .setMessage("Code တခုကို ဖုန်းများများ မျှသုံးတာ ကာကွယ်ရန် "
                         + "ပလန်တိုင်းမှာ အသုံးပြုသူ ၁ ယောက် + MAC Bind "
                         + "သတ်မှတ်ပေးပါမယ်။ ဖုန်းက hotspot ပြန်လွှင့်တာကိုပါ "
-                        + "TTL rule နဲ့ ပိတ်ပါမယ်။")
+                        + "TTL rule နဲ့ ပိတ်ပါမယ်။\n\n"
+                        + "⚠ PtP/far-end interface တွေကို ကျော်ပါမယ်။")
                 .setPositiveButton("ကာကွယ်မှု ဖွင့်မယ်", (d, w) ->
                         withClient("Share Protection ဖွင့်နေပါတယ်", client -> {
                             for (Pkg pkg : packages) {
@@ -5776,6 +6125,7 @@ public class MainActivity extends Activity {
                                 pkg.macBind = true;
                                 ensureProfile(client, pkg);
                             }
+                            ensureValiditySystem(client);
                             ui.post(() -> { savePackages(); renderPlans(); });
                             blockTether(client, true);
                             log("✅ Hotspot Share Protection ဖွင့်ပြီးပါပြီ");
@@ -5786,33 +6136,49 @@ public class MainActivity extends Activity {
                 .setNegativeButton("မလုပ်တော့ပါ", null).show();
     }
 
-    /** TTL=1 toward hotspot clients, so a phone cannot forward packets on. */
+    /** TTL=1 toward local hotspot AP interfaces only. Bridge/PtP
+     *  interfaces are skipped so far-end customers are not cut. */
     private void blockTether(MikroTikClient client, boolean on) throws Exception {
         String comment = "MMV-NoTether";
         for (Map<String, String> r : client.command(
-                "/ip/firewall/mangle/print", "?comment=" + comment).rows) {
+                "/ip/firewall/mangle/print", "?comment=" + comment).rows)
             client.command("/ip/firewall/mangle/remove", "=.id=" + r.get(".id"));
-        }
-        if (!on) {
-            toast("Tether ပိတ်တာ ဖြုတ်ပြီးပါပြီ");
-            return;
-        }
-        int added = 0;
+        if (!on) { toast("Tether ပိတ်တာ ဖြုတ်ပြီးပါပြီ"); return; }
+        java.util.Set<String> bridgePorts = new java.util.HashSet<>();
+        try {
+            for (Map<String, String> r : query(client,
+                    "/interface/bridge/port/print"))
+                bridgePorts.add(r.getOrDefault("interface", ""));
+        } catch (Exception ignored) { }
+        int added = 0; StringBuilder skipped = new StringBuilder();
         for (Map<String, String> h : client.command("/ip/hotspot/print").rows) {
+            String iface = h.getOrDefault("interface", "");
+            if (iface.isEmpty() || bridgePorts.contains(iface)
+                    || iface.startsWith("bridge")) {
+                if (skipped.length() > 0) skipped.append(", ");
+                skipped.append(iface);
+                continue;
+            }
             client.command("/ip/firewall/mangle/add", "=chain=postrouting",
-                    "=out-interface=" + h.get("interface"),
+                    "=out-interface=" + iface,
                     "=action=change-ttl", "=new-ttl=set:1",
-                    "=passthrough=no", "=comment=" + comment);
+                    "=passthrough=yes", "=comment=" + comment);
             added++;
         }
         boolean fast = false;
         for (Map<String, String> r : client.command("/ip/firewall/filter/print",
-                "?action=fasttrack-connection").rows) {
-            if (!"true".equals(r.get("disabled"))) fast = true;
-        }
-        toast(added == 0 ? "⚠ Hotspot မတွေ့ပါ"
-                : fast ? "⚠ FastTrack ဖွင့်ထားလို့ Tether ပိတ်တာ မထိရောက်နိုင်ပါ"
-                : "✓ Tether ပိတ်ပြီးပါပြီ");
+                "?action=fasttrack-connection").rows)
+            if (!"yes".equals(r.getOrDefault("disabled", "no"))) fast = true;
+        final String fSkip = skipped.toString();
+        final int fAdded = added; final boolean fFast = fast;
+        ui.post(() -> infoDialog("Tether ပိတ်ခြင်း",
+                (fAdded == 0 ? "⚠ လုံခြုံတဲ့ local hotspot interface "
+                        + "မတွေ့လို့ TTL rule မထည့်ပါ။"
+                        : "✓ Interface " + fAdded + " ခုမှာ TTL rule ထည့်ပြီး။")
+                + (fSkip.isEmpty() ? "" : "\nကျော်လိုက်တာ (PtP/bridge): "
+                        + fSkip)
+                + (fFast ? "\n⚠ FastTrack ဖွင့်ထားလို့ Tether ပိတ်တာ "
+                        + "မထိရောက်နိုင်ပါ။" : "")));
     }
 
     // ----------------------------------------------------- settings menu
@@ -5904,10 +6270,34 @@ public class MainActivity extends Activity {
                         return;
                     }
                     withClient("Bypass ထည့်နေပါတယ်", client -> {
-                        client.command("/ip/hotspot/ip-binding/add",
-                                "=mac-address=" + m, "=type=bypassed",
-                                "=comment=MobileMaster");
-                        log("✅ Bypass ထည့်ပြီးပါပြီ: " + m);
+                        List<Map<String, String>> servers =
+                                query(client, "/ip/hotspot/print");
+                        if (servers.size() == 1) {
+                            client.command(VoucherLogic.bindingAddArgs(
+                                    m, "bypassed",
+                                    servers.get(0).getOrDefault("name", "")));
+                            log("✅ Bypass ထည့်ပြီးပါပြီ: " + m);
+                        } else {
+                            String[] names = new String[servers.size()];
+                            for (int i = 0; i < servers.size(); i++)
+                                names[i] = servers.get(i)
+                                        .getOrDefault("name", "");
+                            ui.post(() -> dlg().setTitle("Hotspot ရွေးပါ")
+                                    .setMessage("Bypass ကို hotspot "
+                                            + "တခုတည်းမှာပဲ ထည့်ပါမယ်။")
+                                    .setItems(names, (d2, which) ->
+                                            withClient("Bypass ထည့်နေပါတယ်",
+                                                    c2 -> {
+                                                c2.command(VoucherLogic
+                                                        .bindingAddArgs(m,
+                                                        "bypassed",
+                                                        names[which]));
+                                                log("✅ Bypass ထည့်ပြီးပါပြီ: "
+                                                        + m);
+                                            }))
+                                    .setNegativeButton("မလုပ်တော့ပါ", null)
+                                    .show());
+                        }
                     });
                 })
                 .setNeutralButton("စာရင်းကြည့်မယ်", (d, w) ->
@@ -5938,47 +6328,57 @@ public class MainActivity extends Activity {
 
     private void setClientIsolation(boolean on) {
         withClient("Client Isolation " + (on ? "ဖွင့်" : "ပိတ်") + "နေပါတယ်", client -> {
-            int done = 0;
-            // Legacy wireless package
+            int done = 0, skipped = 0;
+            SharedPreferences sp = prefs();
             try {
                 for (Map<String, String> r : query(client, "/interface/wireless/print")) {
+                    String mode = r.getOrDefault("mode", "");
+                    if (!mode.contains("ap")) { skipped++; continue; }
+                    String key = "iso_orig_" + r.getOrDefault("name", "");
+                    if (on && !sp.contains(key))
+                        sp.edit().putString(key,
+                                r.getOrDefault("default-forwarding", "yes")).apply();
+                    String val = on ? "no" : sp.getString(key, "yes");
                     client.command("/interface/wireless/set",
                             "=.id=" + r.get(".id"),
-                            "=default-forwarding=" + (on ? "no" : "yes"));
+                            "=default-forwarding=" + val);
                     done++;
                 }
             } catch (Exception ignored) { }
-            // Wifi (ax) package: datapath client-isolation
             try {
                 for (Map<String, String> r : query(client, "/interface/wifi/print")) {
+                    String mode = r.getOrDefault("configuration.mode",
+                            r.getOrDefault("mode", ""));
+                    if (!mode.isEmpty() && !mode.contains("ap")) {
+                        skipped++; continue;
+                    }
                     String dpName = r.getOrDefault("datapath", "");
                     if (!dpName.isEmpty()) {
                         List<Map<String, String>> dps = query(client,
                                 "/interface/wifi/datapath/print", "?name=" + dpName);
                         if (!dps.isEmpty()) {
+                            String key = "iso_orig_dp_" + dpName;
+                            if (on && !sp.contains(key))
+                                sp.edit().putString(key, dps.get(0)
+                                        .getOrDefault("client-isolation", "no")).apply();
+                            String val = on ? "yes" : sp.getString(key, "no");
                             client.command("/interface/wifi/datapath/set",
                                     "=.id=" + dps.get(0).get(".id"),
-                                    "=client-isolation=" + (on ? "yes" : "no"));
+                                    "=client-isolation=" + val);
                             done++;
                         }
                     }
                 }
             } catch (Exception ignored) { }
-            if (done == 0) {
-                // Inline datapath properties on the wifi interface itself
-                try {
-                    for (Map<String, String> r :
-                            query(client, "/interface/wifi/print")) {
-                        client.command("/interface/wifi/set",
-                                "=.id=" + r.get(".id"),
-                                "=datapath.client-isolation=" + (on ? "yes" : "no"));
-                        done++;
-                    }
-                } catch (Exception ignored) { }
-            }
             if (done == 0) throw new Exception(
-                    "Client Isolation သတ်မှတ်မရပါ။ Router model ကြောင့် ဖြစ်နိုင်ပါတယ်။");
-            log("✅ Client Isolation " + (on ? "ဖွင့်ပြီးပါပြီ" : "ပိတ်ပြီးပါပြီ"));
+                    "AP-mode wireless interface မတွေ့လို့ Client Isolation "
+                    + "မပြောင်းပါ (PtP/station ကို မထိပါ)။");
+            final int fDone = done, fSkip = skipped;
+            ui.post(() -> infoDialog("Client Isolation",
+                    "✓ AP interface " + fDone + " ခု "
+                    + (on ? "ဖွင့်ပြီး" : "မူရင်းအတိုင်း ပြန်ထားပြီး")
+                    + (fSkip > 0 ? "\nကျော်လိုက်တာ (PtP/station): "
+                            + fSkip + " ခု" : "")));
         });
     }
 
@@ -6100,6 +6500,7 @@ public class MainActivity extends Activity {
             "00001101-0000-1000-8000-00805F9B34FB");
     private Runnable pendingPrinterAction = null;
     private boolean pendingPrintAfterChooser = false;
+    private AlertDialog printerDialogHolder = null;
     private volatile BluetoothSocket activePrinterSocket = null;
     private volatile boolean printerCancelled = false;
 
@@ -6165,6 +6566,8 @@ public class MainActivity extends Activity {
     }
 
     private void showPrinterDialog() {
+        if (printerDialogHolder != null && printerDialogHolder.isShowing())
+            printerDialogHolder.dismiss();
         BluetoothAdapter adapter = bluetoothAdapter();
         if (adapter == null) {
             infoDialog("Printer ချိတ်ဆက်ရန်",
@@ -6316,15 +6719,29 @@ public class MainActivity extends Activity {
         box.addView(note("58mm printer ဆိုရင် 58mm ရွေးထားပါ။ "
                 + "Test Print အရင် ထုတ်ကြည့်ပါ။"));
 
-        dlg().setTitle("Printer ချိတ်ဆက်ရန်").setView(sv)
+        printerDialogHolder = dlg().setTitle("Printer ချိတ်ဆက်ရန်")
+                .setView(sv)
                 .setPositiveButton("ပိတ်မယ်", (d, w) ->
                         pendingPrintAfterChooser = false)
                 .show();
+        printerDialogHolder.setOnDismissListener(d -> {
+            pendingPrintAfterChooser = false;
+            printerDialogHolder = null;
+        });
     }
 
     /** v3.9: never silently fill with random unused vouchers.
      *  The Voucher-page Print button confirms the count first. */
     private boolean ensurePrintableCodes() {
+        synchronized (allVouchers) {
+            if (!allVouchers.isEmpty()) {
+                java.util.Set<String> alive = new java.util.HashSet<>();
+                for (Map<String, String> r : allVouchers)
+                    alive.add(r.getOrDefault("name", ""));
+                lastCodes.removeIf(c -> !alive.contains(c));
+                lastCreated.removeIf(pair -> !alive.contains(pair[0]));
+            }
+        }
         return !lastCodes.isEmpty();
     }
 
@@ -6510,7 +6927,7 @@ public class MainActivity extends Activity {
         }
         if (!profile.isEmpty()) {
             for (Pkg p : packages) {
-                if (profile.equals(p.name)) return planSummaryEn(p);
+                if (profile.equals(p.profile)) return planSummaryEn(p);
             }
             return profile;
         }
@@ -6522,11 +6939,9 @@ public class MainActivity extends Activity {
         List<Bitmap> pages = new ArrayList<>();
         if (!lastCreated.isEmpty() && lastCreatedPkg != null) {
             for (String[] pair : lastCreated) {
-                boolean separate =
-                        lastLoginType == VoucherLogic.LOGIN_SEPARATE;
                 List<String[]> lines = EscPosLogic.receiptLines(design,
                         shopName() + " WiFi", planSummaryEn(lastCreatedPkg),
-                        pair[0], separate ? pair[1] : null, wifiName());
+                        pair[0], null, wifiName());
                 pages.add(receiptBitmap(
                         lines.toArray(new String[0][]), design));
             }
@@ -6689,6 +7104,7 @@ public class MainActivity extends Activity {
                     })
                     .show();
 
+            final int[] pagesSent = {0};
             new Thread(() -> {
                 String error = null;
                 BluetoothSocket socket = null;
@@ -6735,6 +7151,7 @@ public class MainActivity extends Activity {
                         }
                         out.write(EscPosLogic.feed(2));
                         out.flush();
+                        pagesSent[0] = i + 1;
                         if (i < pages.size() - 1) Thread.sleep(120);
                     }
                     out.write(EscPosLogic.feed(3));
@@ -6770,18 +7187,41 @@ public class MainActivity extends Activity {
                     try { progress.dismiss(); } catch (Exception ignored) { }
                     if (isFinishing() || isDestroyed()) return;
                     if (fError == null) {
-                        if (codesToMark != null) markPrinted(codesToMark);
-                        infoDialog("✅ Print ထုတ်ပြီးပါပြီ",
-                                (isTest ? "Test Print"
+                        // Socket success != paper printed. Confirm first.
+                        dlg().setTitle("စက္ကူ ထွက်လာပြီလား?")
+                                .setMessage((isTest ? "Test Print"
                                         : "ဘောက်ချာ " + pages.size() + " ခု")
-                                + " ထုတ်ပြီးပါပြီ။\n"
-                                + "Printer: "
-                                + (savedPrinterName().isEmpty()
-                                        ? mac : savedPrinterName())
-                                + " • " + printerPaperMm() + "mm");
+                                        + " စက္ကူ တကယ် ထွက်လာရင် "
+                                        + "\"ထွက်ပြီး မှတ်မယ်\" နှိပ်ပါ။")
+                                .setPositiveButton("ထွက်ပြီး မှတ်မယ်",
+                                        (d, w) -> {
+                                            if (codesToMark != null)
+                                                markPrinted(codesToMark);
+                                            toast("✅ Print မှတ်ပြီးပါပြီ");
+                                        })
+                                .setNegativeButton("မထွက်သေးပါ", (d, w) ->
+                                        infoDialog("မမှတ်ထားပါ",
+                                                "စက္ကူ/Printer စစ်ပြီး "
+                                                + "ပြန် Print ထုတ်ပါ။ "
+                                                + "ရောင်းပြီးအဖြစ် "
+                                                + "မမှတ်ထားပါ။"))
+                                .show();
                     } else {
-                        printerErrorDialog(fError, pages, codesToMark,
-                                isTest);
+                        int sent = pagesSent[0];
+                        List<Bitmap> remaining = sent < pages.size()
+                                ? new ArrayList<>(pages.subList(sent,
+                                        pages.size())) : pages;
+                        List<String> remCodes = codesToMark == null ? null
+                                : sent < codesToMark.size()
+                                        ? new ArrayList<>(codesToMark.subList(
+                                                sent, codesToMark.size()))
+                                        : codesToMark;
+                        printerErrorDialog(fError
+                                + (sent > 0 ? "\n\n⚠ စာမျက်နှာ " + sent
+                                        + " ခု ထွက်ပြီးသား ဖြစ်နိုင်ပါတယ်။ "
+                                        + "ထပ်ကြိုးစားရင် ကျန်တာပဲ "
+                                        + "ထုတ်ပါမယ်။" : ""),
+                                remaining, remCodes, isTest);
                     }
                 });
             }, "printer").start();
@@ -6859,16 +7299,8 @@ public class MainActivity extends Activity {
                         .append("<div class='plan'>")
                         .append(htmlEscape(planSummaryEn(lastCreatedPkg)))
                         .append("</div>");
-                if (lastLoginType == VoucherLogic.LOGIN_SEPARATE) {
-                    html.append("<div>Username</div><div class='cred'>")
-                            .append(htmlEscape(pair[0]))
-                            .append("</div><div>Password</div>")
-                            .append("<div class='cred'>")
-                            .append(htmlEscape(pair[1])).append("</div>");
-                } else {
-                    html.append("<div class='code'>")
-                            .append(htmlEscape(pair[0])).append("</div>");
-                }
+                html.append("<div class='code'>")
+                        .append(htmlEscape(pair[0])).append("</div>");
                 html.append("<div>WiFi: ").append(htmlEscape(wifiName()))
                         .append("</div><div>Code တခုကို ဖုန်းတလုံးပဲ</div></div>");
             }
@@ -6892,15 +7324,30 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 PrintManager pm = (PrintManager) getSystemService(PRINT_SERVICE);
+                final List<String> codes = new ArrayList<>(lastCodes);
                 if (pm != null) {
-                    pm.print("Mobile Master Voucher",
-                            view.createPrintDocumentAdapter("Mobile Master Voucher"),
+                    android.print.PrintJob job = pm.print(
+                            "Mobile Master Voucher",
+                            view.createPrintDocumentAdapter(
+                                    "Mobile Master Voucher"),
                             new PrintAttributes.Builder().build());
+                    pollPrintJob(job, codes, 0);
                 }
-                markPrinted(lastCodes);
             }
         });
         web.loadDataWithBaseURL(null, html.toString(), "text/html", "utf-8", null);
+    }
+
+    private void pollPrintJob(android.print.PrintJob job,
+                              List<String> codes, int tries) {
+        if (job == null || isFinishing() || isDestroyed()) return;
+        if (job.isCompleted()) { markPrinted(codes); toast("✅ Print ပြီးပါပြီ"); return; }
+        if (job.isCancelled() || job.isFailed()) {
+            toast("Print မပြီးပါ — ရောင်းပြီးအဖြစ် မမှတ်ထားပါ");
+            return;
+        }
+        if (tries > 120) { confirmShared(codes); return; }
+        ui.postDelayed(() -> pollPrintJob(job, codes, tries + 1), 1000);
     }
 
     private int selectedPortalTheme() {
@@ -7015,25 +7462,64 @@ public class MainActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(18), dp(6), dp(18), 0);
-        box.addView(note("Customer login စာမျက်နှာ လိပ်စာ (DNS နာမည်) သတ်မှတ်ရန်။"));
+        box.addView(note("Customer login စာမျက်နှာ လိပ်စာ (DNS နာမည်)။ "
+                + "Hotspot server သုံးနေတဲ့ profile တွေကိုပဲ "
+                + "ပြောင်းပါမယ်။ မူရင်းတန်ဖိုး သိမ်းထားပါမယ်။"));
         box.addView(dns);
-        dlg().setTitle("Login လိပ်စာ")
-                .setView(box)
-                .setPositiveButton("သတ်မှတ်မယ်", (d, w) -> {
-                    String name = dns.getText().toString().trim();
-                    if (name.isEmpty()) { toast("DNS နာမည် ထည့်ပါ"); return; }
-                    withClient("Portal သတ်မှတ်နေပါတယ်", client -> {
+        dlg().setTitle("Login လိပ်စာ").setView(box)
+                .setPositiveButton("စစ်ပြီး သတ်မှတ်မယ်", (d, w) -> {
+                    String name = dns.getText().toString().trim()
+                            .toLowerCase(Locale.US);
+                    if (!name.matches("[a-z0-9]([a-z0-9-]*[a-z0-9])?"
+                            + "(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+")) {
+                        toast("DNS နာမည် မှန်အောင် ထည့်ပါ (ဥပမာ login.wifi)");
+                        return;
+                    }
+                    withClient("Login လိပ်စာ စစ်နေပါတယ်", client -> {
+                        java.util.Set<String> used = new java.util.HashSet<>();
+                        for (Map<String, String> srv :
+                                query(client, "/ip/hotspot/print"))
+                            used.add(srv.getOrDefault("profile", ""));
+                        List<Map<String, String>> targets = new ArrayList<>();
+                        StringBuilder sb = new StringBuilder();
                         for (Map<String, String> r :
                                 query(client, "/ip/hotspot/profile/print")) {
-                            client.command("/ip/hotspot/profile/set",
-                                    "=.id=" + r.get(".id"), "=dns-name=" + name);
+                            if (!used.contains(r.getOrDefault("name", "")))
+                                continue;
+                            targets.add(r);
+                            sb.append("• ").append(r.getOrDefault("name", ""))
+                                    .append(": ")
+                                    .append(r.getOrDefault("dns-name", "(မရှိ)"))
+                                    .append(" → ").append(name).append("\n");
                         }
-                        log("✅ Login လိပ်စာ သတ်မှတ်ပြီးပါပြီ: " + name);
+                        if (targets.isEmpty())
+                            throw new Exception("Hotspot profile မတွေ့ပါ");
+                        ui.post(() -> dlg().setTitle("သေချာလား?")
+                                .setMessage(sb.toString())
+                                .setPositiveButton("သတ်မှတ်မယ်", (d2, w2) ->
+                                        withClient("Portal သတ်မှတ်နေပါတယ်",
+                                                c2 -> {
+                                            StringBuilder old =
+                                                    new StringBuilder();
+                                            for (Map<String, String> r : targets) {
+                                                old.append(r.getOrDefault("name", ""))
+                                                        .append("=")
+                                                        .append(r.getOrDefault("dns-name", ""))
+                                                        .append(";");
+                                                c2.command("/ip/hotspot/profile/set",
+                                                        "=.id=" + r.get(".id"),
+                                                        "=dns-name=" + name);
+                                            }
+                                            prefs().edit().putString(
+                                                    "portal_dns_backup",
+                                                    old.toString()).apply();
+                                            log("✅ Login လိပ်စာ: " + name);
+                                        }))
+                                .setNegativeButton("မလုပ်တော့ပါ", null).show());
                     });
                 })
                 .setNegativeButton("မလုပ်တော့ပါ", null).show();
     }
-
 
     private void previewPortal(final int themeIdx) {
         final WebView web = new WebView(this);
@@ -7121,25 +7607,30 @@ public class MainActivity extends Activity {
             Map<String, String> files = PortalThemes.files(themeIdx,
                     shopName(), wifiName(), null);
 
-            // One-time backup of the default login page (never delete
-            // unrelated router files; skip if backup already exists).
+            // Backup router + every file we may overwrite.
+            backupRouter(client);
+            Map<String, String> originals = new LinkedHashMap<>();
             String backupNote = "";
             for (String dir : dirs) {
-                String loginPath = PortalThemes.uploadPath(dir, "login.html");
-                String backupPath = PortalThemes.uploadPath(
-                        dir, "login-default-backup.html");
-                Map<String, String> cur = existingByName.get(loginPath);
-                if (cur == null || existingByName.containsKey(backupPath))
-                    continue;
-                String contents = cur.getOrDefault("contents", "");
-                if (contents.isEmpty()
-                        || PortalThemes.hasMarker(contents)) continue;
-                try {
-                    client.command("/file/add", "=name=" + backupPath,
-                            "=contents=" + contents);
-                    backupNote = "မူရင်း login စာမျက်နှာကို "
-                            + backupPath + " အဖြစ် သိမ်းထားပါတယ်။\n";
-                } catch (Exception ignored) { }
+                for (String fname : files.keySet()) {
+                    String path = PortalThemes.uploadPath(dir, fname);
+                    Map<String, String> cur = existingByName.get(path);
+                    originals.put(path, cur == null ? null
+                            : cur.getOrDefault("contents", ""));
+                    if (cur == null) continue;
+                    String contents = cur.getOrDefault("contents", "");
+                    if (contents.isEmpty()
+                            || PortalThemes.hasMarker(contents)) continue;
+                    String backupPath = PortalThemes.uploadPath(dir,
+                            fname.replace(".html", "-default-backup.html"));
+                    if (existingByName.containsKey(backupPath)) continue;
+                    try {
+                        client.command("/file/add", "=name=" + backupPath,
+                                "=contents=" + contents);
+                        backupNote = "မူရင်း portal file တွေ backup "
+                                + "သိမ်းထားပါတယ်။\n";
+                    } catch (Exception ignored) { }
+                }
             }
 
             int done = 0, total = 0;
@@ -7166,16 +7657,10 @@ public class MainActivity extends Activity {
                     }
                 }
             }
-            String ftpError = "";
-            if (!failed.isEmpty()) {
-                try {
-                    ftpUpload(failed);
-                    done += failed.size();
-                    failed.clear();
-                } catch (Exception e) {
-                    ftpError = e.getMessage() == null ? "" : e.getMessage();
-                }
-            }
+            // No FTP fallback: it would send the router admin password
+            // in plaintext. API upload failure is reported + rolled back.
+            String ftpError = failed.isEmpty() ? ""
+                    : "File " + failed.size() + " ခု တင်မရပါ";
 
             // Verify: every file present with size > 0 in every dir.
             int verified = 0;
@@ -7186,26 +7671,53 @@ public class MainActivity extends Activity {
                     try {
                         List<Map<String, String>> rows =
                                 query(client, "/file/print", "?name=" + path);
-                        if (!rows.isEmpty()
-                                && PortalThemes.parseFileSize(
-                                        rows.get(0).get("size")) > 0) {
-                            verified++;
-                            if (name.equals("login.html")
-                                    && PortalThemes.hasMarker(
-                                            rows.get(0).get("contents")))
-                                loginContentOk = true;
+                        if (!rows.isEmpty()) {
+                            String expected = files.get(name);
+                            long size = PortalThemes.parseFileSize(
+                                    rows.get(0).get("size"));
+                            String contents =
+                                    rows.get(0).getOrDefault("contents", "");
+                            boolean ok = size == PortalThemes
+                                    .utf8ByteLength(expected)
+                                    && (contents.isEmpty()
+                                            || PortalThemes.contentMatches(
+                                                    expected, contents));
+                            if (ok) {
+                                verified++;
+                                if (name.equals("login.html")
+                                        && PortalThemes.hasMarker(contents))
+                                    loginContentOk = true;
+                            }
                         }
                     } catch (Exception ignored) { }
                 }
             }
-            boolean filesOk = verified == total && total > 0;
+            boolean filesOk = verified == total && total > 0
+                    && failed.isEmpty();
+            if (!filesOk) {
+                // Roll back to original contents / remove new files.
+                for (Map.Entry<String, String> e : originals.entrySet()) {
+                    try {
+                        List<Map<String, String>> rows = query(client,
+                                "/file/print", "?name=" + e.getKey());
+                        if (rows.isEmpty()) continue;
+                        if (e.getValue() == null)
+                            client.command("/file/remove",
+                                    "=.id=" + rows.get(0).get(".id"));
+                        else if (!e.getValue().isEmpty())
+                            client.command("/file/set",
+                                    "=.id=" + rows.get(0).get(".id"),
+                                    "=contents=" + e.getValue());
+                    } catch (Exception ignored) { }
+                }
+            }
             String httpBody = fetchPortalLogin(routerIp);
             boolean httpOk = PortalThemes.hasMarker(httpBody);
 
             String dirsText = dirs.toString();
             String verifiedText = httpOk ? "Login စာမျက်နှာ စစ်ပြီး ✓"
                     : filesOk ? "File စစ်တွေ့ပြီး ✓" : "မပြည့်စုံပါ";
-            if (filesOk || httpOk) {
+            if (filesOk) {
                 prefs().edit()
                         .putString("portal_installed_theme", themeName)
                         .putLong("portal_installed_at",
@@ -7217,7 +7729,7 @@ public class MainActivity extends Activity {
             final String fBackup = backupNote, fFtpError = ftpError;
             final boolean fLoginContentOk = loginContentOk;
             final int fDone = done, fTotal = total, fVerified = verified;
-            if (httpOk) {
+            if (filesOk && httpOk) {
                 log("✅ Portal တင်ပြီး၊ စစ်ပြီး: " + themeName + " " + dirsText);
                 ui.post(() -> infoDialog("✅ Portal တင်ပြီး၊ စစ်ပြီး",
                         "ပုံစံ: " + themeName + "\n"
@@ -7254,7 +7766,8 @@ public class MainActivity extends Activity {
                                 + "၊ စစ်တွေ့ " + fVerified + "/" + fTotal
                                 + "။\n"
                                 + (fFtpError.isEmpty() ? ""
-                                        : "FTP: " + fFtpError + "\n")
+                                        : fFtpError + "\n")
+                                + "မူရင်းအတိုင်း ပြန်ထားဖို့ ကြိုးစားပြီးပါပြီ။\n"
                                 + "\nဆိုင် WiFi ချိတ်၊ mobile data ပိတ်၊ "
                                 + "Local ချိတ်ဆက်ပြီး ပြန်တင်ပါ။ "
                                 + "မရသေးရင် ဒီ dialog ကို screenshot "
@@ -7291,83 +7804,6 @@ public class MainActivity extends Activity {
                 try { sock.close(); } catch (Exception ignored) { }
             }
         }
-    }
-
-
-    /** Minimal FTP upload fallback for portal files. */
-    private void ftpUpload(Map<String, String> files) throws Exception {
-        String ip = ipField.getText().toString().trim();
-        String user = userField.getText().toString().trim();
-        String pass = passField.getText().toString();
-        Socket sock = newSocket();
-        sock.connect(new InetSocketAddress(ip, 21), 6000);
-        sock.setSoTimeout(10000);
-        java.io.BufferedReader in = new java.io.BufferedReader(
-                new java.io.InputStreamReader(sock.getInputStream(),
-                        StandardCharsets.UTF_8));
-        java.io.PrintWriter out = new java.io.PrintWriter(
-                new java.io.OutputStreamWriter(sock.getOutputStream(),
-                        StandardCharsets.UTF_8), true);
-        try {
-            ftpRead(in);
-            out.println("USER " + user);
-            ftpRead(in);
-            out.println("PASS " + pass);
-            String loginReply = ftpRead(in);
-            if (!loginReply.startsWith("230")) {
-                throw new Exception("FTP login မအောင်မြင်ပါ: " + loginReply);
-            }
-            out.println("TYPE I");
-            ftpRead(in);
-            for (Map.Entry<String, String> f : files.entrySet()) {
-                out.println("PASV");
-                String pasv = ftpRead(in);
-                java.util.regex.Matcher m = java.util.regex.Pattern
-                        .compile("\\((\\d+),(\\d+),(\\d+),(\\d+),(\\d+),(\\d+)\\)")
-                        .matcher(pasv);
-                if (!m.find()) throw new Exception("FTP PASV မရပါ: " + pasv);
-                int dataPort = Integer.parseInt(m.group(5)) * 256
-                        + Integer.parseInt(m.group(6));
-                String parent = f.getKey().contains("/")
-                        ? f.getKey().substring(0, f.getKey().lastIndexOf('/'))
-                        : "";
-                if (!parent.isEmpty()) {
-                    out.println("MKD " + parent);
-                    ftpRead(in); // ignore "already exists" errors
-                }
-                Socket data = newSocket();
-                data.connect(new InetSocketAddress(ip, dataPort), 6000);
-                out.println("STOR " + f.getKey());
-                String storReply = ftpRead(in);
-                if (!storReply.startsWith("150") && !storReply.startsWith("125")) {
-                    data.close();
-                    throw new Exception("FTP upload မရပါ (" + f.getKey() + "): "
-                            + storReply);
-                }
-                data.getOutputStream().write(
-                        f.getValue().getBytes(StandardCharsets.UTF_8));
-                data.getOutputStream().flush();
-                data.close();
-                ftpRead(in);
-            }
-            out.println("QUIT");
-        } finally {
-            try { sock.close(); } catch (Exception ignored) { }
-        }
-    }
-
-    private String ftpRead(java.io.BufferedReader in) throws Exception {
-        String line = in.readLine();
-        if (line == null) throw new Exception("FTP အဖြေမရပါ");
-        // Multi-line replies: "220-..." until "220 ..."
-        if (line.length() > 3 && line.charAt(3) == '-') {
-            String code = line.substring(0, 3);
-            String next;
-            while ((next = in.readLine()) != null) {
-                if (next.startsWith(code + " ")) { line = next; break; }
-            }
-        }
-        return line;
     }
 
 
@@ -7446,7 +7882,7 @@ public class MainActivity extends Activity {
 
     private void aboutDialog() {
         infoDialog("App အကြောင်း",
-                "Mobile Master Voucher\nVersion 3.9\n\n"
+                "Mobile Master Voucher\nVersion " + appVersion() + "\n\n"
                         + "Mobile Master ဆိုင်အတွက် ကိုယ်ပိုင် voucher app။\n"
                         + "အခမဲ့၊ ကြော်ငြာမပါ၊ account မလို။\n\n"
                         + "Router auto ရှာတာ၊ ပလန်ဆောက်တာ၊ ဘောက်ချာထုတ်တာ၊ "

@@ -50,16 +50,23 @@ public final class DiscoveryLogic {
             + "နှစ်နည်းလုံး: mobile data ပိတ်ပါ၊ App ထဲမှာ Router admin Password ထည့်ပါ၊ ပြီးမှ Router ချိတ်စမ်းပါ။";
     }
 
+    /**
+     * Probe order: the saved router IP first (it is the address the
+     * owner configured / last used successfully), then the real
+     * gateway, then known defaults. A host that merely answers on a
+     * port is not confirmed as the MikroTik — callers must not
+     * auto-select or auto-login to an unverified candidate.
+     */
     public static List<String> candidates(String gateway, String savedIp, List<String> phoneIps) {
         LinkedHashSet<String> out = new LinkedHashSet<>();
-        add(out, gateway);                       // real gateway first (e.g. 10.10.10.1)
+        add(out, savedIp);         // saved/configured router IP first
+        add(out, gateway);         // then the real gateway (e.g. 10.10.10.1)
         if (phoneIps != null) for (String ip : phoneIps) {
             String b = subnetBase(ip);
             if (!b.isEmpty()) add(out, b + "1"); // phone's actual subnet .1
         }
         add(out, HOTSPOT_GATEWAY); // hotspot-bridge (WinBox photo 2026-12-13)
         add(out, MAIN_LAN_IP);     // main LAN bridge (WinBox photo)
-        add(out, savedIp);
         add(out, "192.168.100.1"); // legacy only — not on current router
         add(out, "192.168.1.1"); add(out, "192.168.0.1");
         add(out, "10.5.50.1"); add(out, "10.0.0.1");
@@ -109,8 +116,11 @@ public final class DiscoveryLogic {
         return api || winbox; // web/80 alone may be ISP router - never auto-select
     }
     public static String verdict(boolean api, boolean winbox, boolean web) {
-        if (api) return "API ဖွင့်ထား ✓ — သုံးလို့ရပြီ";
-        if (winbox) return "Router တွေ့တယ်၊ API ပိတ်ထားတယ် — browser မှာ http://IP ဝင်ပြီး IP > Services > api Enable လုပ်ပါ";
+        // An open port alone never confirms this host is the owner's
+        // MikroTik (any device can listen on 8728/8291), so the text
+        // must not present an unverified host as the confirmed router.
+        if (api) return "API port ပွင့်နေတယ် — MikroTik ဟုတ်/မဟုတ် မသေချာ၊ login စမ်းကြည့်မှ သေချာမယ်။ အလိုအလျောက် မရွေးထားပါ";
+        if (winbox) return "WinBox port ပွင့်နေတယ် — MikroTik ဖြစ်နိုင်တယ်၊ API ပိတ်ထားတယ် — browser မှာ http://IP ဝင်ပြီး IP > Services > api Enable လုပ်ပါ";
         if (web) return "Web ပွင့်တယ် — MikroTik ဟုတ်/မဟုတ် မသေချာ (ISP router / hotspot portal ဖြစ်နိုင်)၊ browser မှာ http://IP ဝင်ကြည့်ပြီး WebFig login ပေါ်မှ IP > Services > api Enable လုပ်ပါ။ Hotspot voucher login ပေါ်ရင် အရင် login ဝင်ပါ။ အလိုအလျောက် မရွေးထားပါ";
         return "မတွေ့ပါ";
     }
