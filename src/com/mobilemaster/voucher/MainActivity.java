@@ -102,18 +102,18 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
 
     // ---- colours ----
-    private static final int TEAL = Color.rgb(11, 110, 79);
-    private static final int TEAL_DARK = Color.rgb(8, 84, 60);
-    private static final int AMBER = Color.rgb(217, 130, 13);
+    private static final int TEAL = Color.rgb(13, 148, 136);
+    private static final int TEAL_DARK = Color.rgb(15, 118, 110);
+    private static final int AMBER = Color.rgb(180, 120, 20);
     // Palette is mutable for dark mode (v3.4, like the screenshots).
-    private static int BG = Color.rgb(246, 247, 251);
-    private static int NAVY = Color.rgb(24, 27, 58);
-    private static int SKY = Color.rgb(238, 237, 254);
-    private static int BLUE = Color.rgb(79, 70, 229);
-    private static int SLATE = Color.rgb(69, 90, 100);
-    private static int RED = Color.rgb(183, 28, 28);
+    private static int BG = Color.rgb(248, 250, 252);
+    private static int NAVY = Color.rgb(15, 23, 42);
+    private static int SKY = Color.rgb(239, 246, 255);
+    private static int BLUE = Color.rgb(37, 99, 235);
+    private static int SLATE = Color.rgb(71, 85, 105);
+    private static int RED = Color.rgb(185, 28, 28);
     private static int LINE = Color.rgb(226, 232, 240);
-    private static int FIELD_BG = Color.rgb(241, 245, 249);
+    private static int FIELD_BG = Color.rgb(248, 250, 252);
     private static int CARD = Color.WHITE;
     private static int TEXT = Color.rgb(33, 33, 33);
     private static int MUTED = Color.rgb(97, 97, 97);
@@ -143,14 +143,14 @@ public class MainActivity extends Activity {
         } else {
             // Palette fields are static: reset them, otherwise switching
             // dark -> light kept the dark colours after recreate().
-            BG = Color.rgb(246, 247, 251);
-            NAVY = Color.rgb(24, 27, 58);
-            SKY = Color.rgb(238, 237, 254);
-            BLUE = Color.rgb(79, 70, 229);
-            SLATE = Color.rgb(69, 90, 100);
-            RED = Color.rgb(183, 28, 28);
+            BG = Color.rgb(248, 250, 252);
+            NAVY = Color.rgb(15, 23, 42);
+            SKY = Color.rgb(239, 246, 255);
+            BLUE = Color.rgb(37, 99, 235);
+            SLATE = Color.rgb(71, 85, 105);
+            RED = Color.rgb(185, 28, 28);
             LINE = Color.rgb(226, 232, 240);
-            FIELD_BG = Color.rgb(241, 245, 249);
+            FIELD_BG = Color.rgb(248, 250, 252);
             CARD = Color.WHITE;
             TEXT = Color.rgb(33, 33, 33);
             MUTED = Color.rgb(97, 97, 97);
@@ -535,9 +535,9 @@ public class MainActivity extends Activity {
         top.addView(appTitle);
         TextView ver = text("", 12, MUTED, false);
         top.addView(ver);
-        Button topRefresh = outlineButton("⟳", BLUE);
-        topRefresh.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
-        topRefresh.setLayoutParams(new LinearLayout.LayoutParams(dp(46), dp(46)));
+        Button topRefresh = outlineButton("Refresh", BLUE);
+        topRefresh.setTextSize(12);
+        topRefresh.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
         topRefresh.setOnClickListener(v -> {
             if (currentPage == 0) fetchRouterInfo();
             else if (currentPage == 1) fetchPlansFromRouter();
@@ -1439,18 +1439,18 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         nav.setLayoutParams(navLp);
 
-        String[] navIcons = {"🏠", "🏷", "🎫", "👥", "⚙️"};
-        String[] navLabels = {tr("ရောက်တာ"), tr("ပလန်"), tr("ဘောက်ချာ"),
-                tr("ဖောက်သည်"), tr("ဆက်တင်များ")};
+        String[] navIcons = {"⌂", "▤", "+", "◉", "⋯"};
+        String[] navLabels = {"ပင်မ", "ပလန်", "ဘောက်ချာ",
+                "ဖောက်သည်", "ဆက်တင်များ"};
         navButtons = new Button[5];
         for (int i = 0; i < 5; i++) {
             final int idx = i;
             Button b = new Button(this);
             b.setText(navIcons[i] + "\n" + tr(navLabels[i]));
-            b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
             b.setAllCaps(false);
             b.setTypeface(Typeface.DEFAULT_BOLD);
-            b.setPadding(0, dp(4), 0, dp(4));
+            b.setPadding(0, dp(5), 0, dp(5));
             b.setMinWidth(0);
             b.setMinimumWidth(0);
             b.setLayoutParams(new LinearLayout.LayoutParams(
@@ -1923,10 +1923,13 @@ public class MainActivity extends Activity {
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(CARD);
         bg.setCornerRadius(dp(12));
-        bg.setStroke(dp(1), (color & 0x00FFFFFF) | 0x66000000);
+        bg.setStroke(dp(1), Color.argb(48, Color.red(color),
+                Color.green(color), Color.blue(color)));
+        b.setElevation(dp(1));
         b.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(
-                        (color & 0x00FFFFFF) | 0x33000000), bg, null));
+                        Color.argb(32, Color.red(color), Color.green(color), Color.blue(color))),
+                bg, null));
         b.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
         buttons.add(b);
@@ -1943,12 +1946,13 @@ public class MainActivity extends Activity {
     private LinearLayout card(LinearLayout parent) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(dp(12), dp(10), dp(12), dp(12));
+        c.setPadding(dp(16), dp(16), dp(16), dp(16));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(CARD);
         bg.setCornerRadius(dp(14));
         bg.setStroke(dp(1), LINE);
         c.setBackground(bg);
+        c.setElevation(dp(1));
         parent.addView(c);
         return c;
     }
@@ -1980,12 +1984,13 @@ public class MainActivity extends Activity {
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setAllCaps(false);
         GradientDrawable bg = new GradientDrawable();
-        // Solid colour (v6.4): the purple-blue gradient looked cluttered.
+        // Solid blue action button keeps the primary action clear and calm.
         bg.setColor(color == BLUE && !darkMode
-                ? Color.rgb(67, 56, 202) : color);
-        bg.setCornerRadius(dp(12));
+                ? Color.rgb(37, 99, 235) : color);
+        bg.setCornerRadius(dp(14));
         b.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x40FFFFFF), bg, null));
+        b.setElevation(dp(2));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
         b.setLayoutParams(lp);
