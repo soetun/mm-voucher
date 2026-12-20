@@ -18,9 +18,10 @@ def read(path):
 src = read(SRC / "MainActivity.java")
 plan_src = read(SRC / "PlanLogic.java")
 voucher_src = read(SRC / "VoucherLogic.java")
+validity_src = read(SRC / "ValidityLogic.java")
 readme = read(ROOT / "README.md")
 manifest = read(ROOT / "AndroidManifest.xml")
-logic_src = src + plan_src + voucher_src + readme
+logic_src = src + plan_src + voucher_src + validity_src + readme
 
 # Regression audit: settings dialog must be non-recursive in both themes.
 m = re.search(r"private AlertDialog\.Builder dlg\(\) \{(.*?)\n    \}", src, re.S)
@@ -33,22 +34,24 @@ assert "installCrashHandler()" in src
 
 # Regression audit: plan/voucher semantics.
 for marker in [
-    "MMV-CALENDAR",
+    "MMV2 VAL=",
+    "MMV2 DEV=1",
     "limit-uptime",
     "limit-bytes-total",
     "shared-users=1",
     'mac-address',
     "expiry_on",
-    "applyExpiryScript",
+    "ensureValiditySystem",
 ]:
     assert marker in logic_src, f"missing voucher safety marker: {marker}"
 assert "first-login" in logic_src.lower() or "first login" in logic_src.lower()
-assert "EXPIRY_SCRIPT" in src
+assert "ON_LOGIN_SCRIPT" in validity_src
+assert "CHECKER_SCRIPT" in validity_src
 
 # Calendar scheduler must be gated by the marker, so uptime-only plans are not
 # accidentally wall-clock expired.
-assert "MMV-CALENDAR" in src[src.index("EXPIRY_SCRIPT"):]
-assert "comment" in src[src.index("EXPIRY_SCRIPT"):]
+assert "EXP=" in validity_src
+assert "comment" in validity_src
 
 # UI quality guardrails: readable scale, touch targets, and no emoji-only nav.
 sizes = [int(n) for n in re.findall(r"\btext\([^()\n]*?,\s*(\d+)\s*,", src)]
@@ -95,7 +98,8 @@ classes.mkdir(parents=True, exist_ok=True)
 java_sources = [
     SRC / "MikroTikClient.java", SRC / "DiscoveryLogic.java",
     SRC / "PlanLogic.java", SRC / "PortalThemes.java",
-    SRC / "VoucherLogic.java", SRC / "EscPosLogic.java",
+    SRC / "VoucherLogic.java", SRC / "ValidityLogic.java",
+    SRC / "EscPosLogic.java",
     TEST / "com" / "mobilemaster" / "voucher" / "UnitTest.java",
     TEST / "TestClient.java",
 ]
