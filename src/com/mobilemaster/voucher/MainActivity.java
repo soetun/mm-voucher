@@ -5284,6 +5284,48 @@ public class MainActivity extends Activity {
         }
     }
 
+    private Map<String, String> voucherRowForCustomer(String user) {
+        if (user == null || user.trim().isEmpty()) return null;
+        synchronized (allVouchers) {
+            for (Map<String, String> r : allVouchers)
+                if (user.equals(r.getOrDefault("name", ""))) return r;
+        }
+        return null;
+    }
+
+    private String usageLine(VoucherLogic.Client c) {
+        Map<String, String> voucher = voucherRowForCustomer(c.user);
+        StringBuilder out = new StringBuilder();
+        out.append(tr("Data သုံးပြီး ")).append(VoucherLogic.fmtBytes(c.bytes));
+        if (voucher != null) {
+            long limit = VoucherLogic.parseLong(
+                    voucher.getOrDefault("limit-bytes-total", "0"));
+            if (limit > 0) out.append(" / ").append(VoucherLogic.fmtBytes(limit))
+                    .append(tr("  •  ကျန် "))
+                    .append(VoucherLogic.fmtBytes(Math.max(0, limit - c.bytes)));
+            String limitUptime = voucher.getOrDefault("limit-uptime", "");
+            if (!limitUptime.isEmpty()) {
+                long maxSeconds = VoucherLogic.durationSeconds(limitUptime);
+                long usedSeconds = VoucherLogic.durationSeconds(c.uptime);
+                out.append("\n").append(tr("အချိန် ")).append(c.uptime)
+                        .append(" / ").append(limitUptime)
+                        .append(tr("  •  ကျန် "))
+                        .append(formatDuration(Math.max(0, maxSeconds - usedSeconds)));
+            }
+        }
+        return out.toString();
+    }
+
+    private String formatDuration(long seconds) {
+        if (seconds <= 0) return "0s";
+        long days = seconds / 86400; seconds %= 86400;
+        long hours = seconds / 3600; seconds %= 3600;
+        long minutes = seconds / 60;
+        if (days > 0) return days + "d " + hours + "h";
+        if (hours > 0) return hours + "h " + minutes + "m";
+        return minutes + "m";
+    }
+
     private LinearLayout customerCard(VoucherLogic.Client c) {
         LinearLayout cardLayout = new LinearLayout(this);
         cardLayout.setOrientation(LinearLayout.HORIZONTAL);
@@ -5338,7 +5380,7 @@ public class MainActivity extends Activity {
         col.addView(ipView);
         StringBuilder meta = new StringBuilder();
         if (!c.mac.isEmpty()) meta.append(c.mac.toLowerCase(Locale.US));
-        meta.append("  •  ").append(VoucherLogic.fmtBytes(c.bytes));
+        meta.append("  •  ").append(usageLine(c));
         if (!c.uptime.isEmpty()) meta.append("  •  ").append(c.uptime);
         else if (!c.since.isEmpty()) meta.append("  •  ").append(c.since);
         if (!c.queueRate.isEmpty())
