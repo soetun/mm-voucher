@@ -473,6 +473,11 @@ public class MainActivity extends Activity {
     private Spinner createPlanSpinner, createLoginSpinner;
     private Spinner createCodeTypeSpinner, createCodeLenSpinner;
     private Button[] createQtyChips, createTypeChips, createLenChips;
+    // Chip selections live in plain fields: the old code stored them in
+    // detached Spinners whose setSelection never fired a listener, so
+    // tapping a chip neither highlighted it nor reliably took effect.
+    private int createCodeTypeSel = VoucherLogic.CODE_ALNUM;
+    private int createCodeLenSel = 1; // 6 characters default
     private ArrayAdapter<String> createPlanAdapter;
     private EditText createQtyField;
     private CheckBox createPrintCheck;
@@ -1135,6 +1140,17 @@ public class MainActivity extends Activity {
                 dp(78), dp(48));
         qtyLp.setMargins(0, 0, dp(8), 0);
         createQtyField.setLayoutParams(qtyLp);
+        createQtyField.addTextChangedListener(
+                new android.text.TextWatcher() {
+                    public void beforeTextChanged(CharSequence c, int a,
+                            int b, int d) { }
+                    public void onTextChanged(CharSequence c, int a,
+                            int b, int d) { }
+                    public void afterTextChanged(
+                            android.text.Editable e) {
+                        updateCreateSummary();
+                    }
+                });
         qtyQuickRow.addView(createQtyField);
         int[] quickQtys = {10, 50, 100, 500};
         createQtyChips = new Button[quickQtys.length];
@@ -1161,7 +1177,7 @@ public class MainActivity extends Activity {
         createCodeCard.addView(label(tr("Code အမျိုးအစား (0/O, 1/I/L မသုံးပါ)")));
         createTypeChips = chipRow(createCodeCard,
                 new String[]{tr("ဂဏန်းပဲ"), tr("စာလုံး+ဂဏန်း"), tr("စာလုံးပဲ")},
-                idx -> createCodeTypeSpinner.setSelection(idx));
+                idx -> { createCodeTypeSel = idx; updateCreateSummary(); });
 
         createCodeLenSpinner = boxedSpinner(new String[]{
                 tr("4 လုံး"), tr("6 လုံး"), tr("8 လုံး"), tr("10 လုံး")});
@@ -1169,7 +1185,7 @@ public class MainActivity extends Activity {
         createCodeCard.addView(label(tr("Code အရှည်")));
         createLenChips = chipRow(createCodeCard,
                 new String[]{tr("4 လုံး"), tr("6 လုံး"), tr("8 လုံး"), tr("10 လုံး")},
-                idx -> createCodeLenSpinner.setSelection(idx));
+                idx -> { createCodeLenSel = idx; updateCreateSummary(); });
 
         pages[5].addView(spacer(8));
         LinearLayout printRow = new LinearLayout(this);
@@ -1546,8 +1562,7 @@ public class MainActivity extends Activity {
     }
 
     private int createCodeLength() {
-        int i = createCodeLenSpinner == null ? 1
-                : createCodeLenSpinner.getSelectedItemPosition();
+        int i = createCodeLenSel;
         if (i < 0 || i >= VoucherLogic.CODE_LENGTHS.length) i = 1;
         return VoucherLogic.CODE_LENGTHS[i];
     }
@@ -1601,11 +1616,8 @@ public class MainActivity extends Activity {
             for (int i = 0; i < quickQtys.length; i++)
                 if (qty == quickQtys[i]) qtySel = i;
         styleChoiceChips(createQtyChips, qtySel);
-        styleChoiceChips(createTypeChips, createCodeTypeSpinner == null
-                ? VoucherLogic.CODE_ALNUM
-                : createCodeTypeSpinner.getSelectedItemPosition());
-        styleChoiceChips(createLenChips, createCodeLenSpinner == null
-                ? 1 : createCodeLenSpinner.getSelectedItemPosition());
+        styleChoiceChips(createTypeChips, createCodeTypeSel);
+        styleChoiceChips(createLenChips, createCodeLenSel);
     }
 
     private void updateCreateSummary() {
@@ -1622,9 +1634,7 @@ public class MainActivity extends Activity {
                     .append(tr(" ကျပ်"));
         String warn = (qty != null && qty > 0)
                 ? VoucherLogic.codeSpaceWarning(qty,
-                        createCodeTypeSpinner == null
-                                ? VoucherLogic.CODE_ALNUM
-                                : createCodeTypeSpinner.getSelectedItemPosition(),
+                        createCodeTypeSel,
                         createCodeLength()) : null;
         if (warn != null) sb.append("\n⚠ ").append(warn);
         createSummary.setText(sb.toString());
@@ -4145,9 +4155,7 @@ public class MainActivity extends Activity {
         }
         final int count = qtyBox;
         final int loginType = VoucherLogic.LOGIN_SINGLE;
-        final int codeType = createCodeTypeSpinner == null
-                ? VoucherLogic.CODE_ALNUM
-                : createCodeTypeSpinner.getSelectedItemPosition();
+        final int codeType = createCodeTypeSel;
         final int codeLen = createCodeLength();
         final boolean printAfter = createPrintCheck != null
                 && createPrintCheck.isChecked();
