@@ -406,6 +406,13 @@ public class UnitTest {
         // v6.2: disabled but never used is NOT expired; disabled+used is
         if (VoucherLogic.status(vrows.get(6), printedSet, onlineSet) != VoucherLogic.UNUSED)
             throw new AssertionError("disabled unused must not be expired");
+        // Live session bytes count toward the cap even when the user
+        // counter is still 0 (RouterOS 6.49 lags until logout).
+        if (VoucherLogic.status(row.apply(new String[]{"name","LIVE1",
+                "uptime","0s","bytes-in","0","bytes-out","0",
+                "_session-bytes","1200","limit-bytes-total","1000"}),
+                printedSet, onlineSet) != VoucherLogic.EXPIRED)
+            throw new AssertionError("session bytes reach data cap");
         if (VoucherLogic.status(row.apply(new String[]{"name","DISUSED",
                 "disabled","yes","uptime","2h","limit-uptime","1d"}),
                 printedSet, onlineSet) != VoucherLogic.EXPIRED)
@@ -488,7 +495,7 @@ public class UnitTest {
             if (cl.mac.endsWith(":09")) cBypass = cl;
         }
         if (c0 == null || !c0.online || !c0.hasVoucher() || c0.badgeKind() != 0
-                || !c0.name.equals("TestPhone") || c0.bytes != 3000
+                || !c0.name.equals("TestPhone") || c0.bytes != 3000 || c0.sessionBytes <= 0 || c0.sessionBytes > c0.bytes
                 || !c0.queueRate.equals("2M/10M") || !c0.activeId.equals("*1"))
             throw new AssertionError("customer merge online");
         if (c1 == null || !c1.isBlocked() || c1.badgeKind() != 3 || c1.hasVoucher())
@@ -744,6 +751,18 @@ public class UnitTest {
                 || !checker.contains("/ip hotspot user disable")
                 || !checker.contains("/ip hotspot user remove"))
             throw new AssertionError("checker script contents");
+        // Limit guard must add live-session counters: on RouterOS 6.49
+        // the user counter stays 0 mid-session, so user-only sums let
+        // a 5 GB voucher reach 7.40 GB in one session uncut.
+        if (!checker.contains(
+                        "[/ip hotspot active find where user=$uname]")
+                || !checker.contains(
+                        ":set bi ($bi + [/ip hotspot active get $aid bytes-in])")
+                || !checker.contains(
+                        ":set bo ($bo + [/ip hotspot active get $aid bytes-out])")
+                || !checker.contains(
+                        ":set uu ($uu + [/ip hotspot active get $aid uptime])"))
+            throw new AssertionError("checker must sum active session");
         // merge/strip preserving the owner's prior script exactly
         String prior = ":log info \"owner script\"\n:local x 1";
         String merged = ValidityLogic.mergeScript(prior);

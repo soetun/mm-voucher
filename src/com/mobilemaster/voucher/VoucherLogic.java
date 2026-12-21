@@ -74,7 +74,9 @@ public final class VoucherLogic {
         if (r == null) return UNUSED;
         long uptime = durationSeconds(r.getOrDefault("uptime", ""));
         long limitUp = durationSeconds(r.getOrDefault("limit-uptime", ""));
-        long bytes = parseLong(r.get("bytes-in")) + parseLong(r.get("bytes-out"));
+        // User counter + live session (counter lags until logout).
+        long bytes = parseLong(r.get("bytes-in")) + parseLong(r.get("bytes-out"))
+                + parseLong(r.get("_session-bytes"));
         long limitBytes = parseLong(r.get("limit-bytes-total"));
         boolean disabled = "yes".equals(r.getOrDefault("disabled", "no"));
         boolean used = uptime > 0 || bytes > 0;
@@ -337,7 +339,8 @@ public final class VoucherLogic {
         public String name = "";        // device host-name, else MAC
         public String user = "";        // voucher code in use, "" if none
         public String server = "";      // hotspot server / network name
-        public long bytes = 0;
+        public long bytes = 0;          // max(host, active) traffic
+        public long sessionBytes = 0;   // active session only
         public String uptime = "";      // active or host uptime
         public String since = "";       // lease last-seen if known
         public boolean present = false; // seen in active/host/bound lease
@@ -453,6 +456,9 @@ public final class VoucherLogic {
             c.uptime = r.getOrDefault("uptime", c.uptime);
             long b = parseLong(r.get("bytes-in")) + parseLong(r.get("bytes-out"));
             if (b > c.bytes) c.bytes = b;
+            // Active-session bytes only (host counter can include
+            // traffic from before this voucher login).
+            if (b > c.sessionBytes) c.sessionBytes = b;
         }
         if (binding != null) for (Map<String, String> r : binding) {
             if ("yes".equals(r.getOrDefault("disabled", "no"))) continue;

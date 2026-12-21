@@ -4666,11 +4666,19 @@ public class MainActivity extends Activity {
                         + "bytes-out,limit-bytes-total,disabled,comment,"
                         + "mac-address");
         java.util.Set<String> online = new HashSet<>();
+        Map<String, Long> sessionBytes = new java.util.HashMap<>();
         try {
             for (Map<String, String> a : query(client,
-                    "/ip/hotspot/active/print", "=.proplist=user")) {
+                    "/ip/hotspot/active/print",
+                    "=.proplist=user,bytes-in,bytes-out,uptime")) {
                 String u = a.getOrDefault("user", "").trim();
-                if (!u.isEmpty()) online.add(u);
+                if (u.isEmpty()) continue;
+                online.add(u);
+                // Live session traffic: the user counter only absorbs
+                // it at logout, so Used/Remaining must add this.
+                long b = VoucherLogic.parseLong(a.get("bytes-in"))
+                        + VoucherLogic.parseLong(a.get("bytes-out"));
+                sessionBytes.merge(u, b, Long::sum);
             }
             activeCount = online.size();
         } catch (Exception ignored) { }
@@ -4681,6 +4689,9 @@ public class MainActivity extends Activity {
                 String name = r.getOrDefault("name", "");
                 if (name.isEmpty() || name.equals("default-trial")) continue;
                 if (online.contains(name)) r.put("_online", "yes");
+                Long sb = sessionBytes.get(name);
+                if (sb != null && sb > 0)
+                    r.put("_session-bytes", String.valueOf(sb));
                 String[] m = meta.get(name);
                 if (m != null) {
                     r.put("_created", m[0]);
@@ -4870,7 +4881,9 @@ public class MainActivity extends Activity {
         dateView.setPadding(0, dp(2), 0, 0);
         col.addView(dateView);
         long used = VoucherLogic.parseLong(r.getOrDefault("bytes-in", "0"))
-                + VoucherLogic.parseLong(r.getOrDefault("bytes-out", "0"));
+                + VoucherLogic.parseLong(r.getOrDefault("bytes-out", "0"))
+                + VoucherLogic.parseLong(
+                        r.getOrDefault("_session-bytes", "0"));
         long limit = VoucherLogic.parseLong(
                 r.getOrDefault("limit-bytes-total", "0"));
         if (used > 0 || limit > 0) {
@@ -5295,22 +5308,44 @@ public class MainActivity extends Activity {
 
     private String usageLine(VoucherLogic.Client c) {
         Map<String, String> voucher = voucherRowForCustomer(c.user);
+        // Total voucher use = finished-session user counter + live
+        // session bytes. c.bytes is max(host, active) and the host
+        // counter can include pre-login traffic, so it must not be
+        // subtracted from the cap directly.
+        long session = c.sessionBytes;
+        long totalUsed = c.bytes;
+        if (voucher != null) {
+            long voucherSession = VoucherLogic.parseLong(
+                    voucher.getOrDefault("_session-bytes", "0"));
+            // Same live session seen via two queries: take the larger
+            // reading, never sum them (that would double count).
+            session = Math.max(session, voucherSession);
+            totalUsed = VoucherLogic.parseLong(voucher.get("bytes-in"))
+                    + VoucherLogic.parseLong(voucher.get("bytes-out"))
+                    + session;
+        }
         StringBuilder out = new StringBuilder();
-        out.append(tr("Data သုံးပြီး ")).append(VoucherLogic.fmtBytes(c.bytes));
+        out.append(tr("Data သုံးပြီး ")).append(VoucherLogic.fmtBytes(totalUsed));
         if (voucher != null) {
             long limit = VoucherLogic.parseLong(
                     voucher.getOrDefault("limit-bytes-total", "0"));
             if (limit > 0) out.append(" / ").append(VoucherLogic.fmtBytes(limit))
                     .append(tr("  •  ကျန် "))
-                    .append(VoucherLogic.fmtBytes(Math.max(0, limit - c.bytes)));
+                    .append(VoucherLogic.fmtBytes(
+                            Math.max(0, limit - totalUsed)));
             String limitUptime = voucher.getOrDefault("limit-uptime", "");
             if (!limitUptime.isEmpty()) {
                 long maxSeconds = VoucherLogic.durationSeconds(limitUptime);
-                long usedSeconds = VoucherLogic.durationSeconds(c.uptime);
-                out.append("\n").append(tr("အချိန် ")).append(c.uptime)
+                long usedSeconds = VoucherLogic.durationSeconds(
+                        voucher.getOrDefault("uptime", ""))
+                        + (c.online
+                                ? VoucherLogic.durationSeconds(c.uptime) : 0);
+                out.append("\n").append(tr("အချိန် "))
+                        .append(formatDuration(usedSeconds))
                         .append(" / ").append(limitUptime)
                         .append(tr("  •  ကျန် "))
-                        .append(formatDuration(Math.max(0, maxSeconds - usedSeconds)));
+                        .append(formatDuration(
+                                Math.max(0, maxSeconds - usedSeconds)));
             }
         }
         return out.toString();
@@ -6574,7 +6609,7 @@ public class MainActivity extends Activity {
                             }
                             ensureValiditySystem(client);
                             ui.post(() -> { savePackages(); renderPlans(); });
-                            removeHotspotBypasses(client);
+                            warnHotspotBypasses(client);
                             blockVpnProtocols(client, true);
                             blockTether(client, true);
                             log(tr("✅ Hotspot Share + VPN bypass Protection ဖွင့်ပြီးပါပြီ"));
@@ -6630,20 +6665,28 @@ public class MainActivity extends Activity {
                         + tr("မထိရောက်နိုင်ပါ။") : "")));
     }
 
-    /** Remove HotSpot IP bindings that bypass authentication and accounting. */
-    private void removeHotspotBypasses(MikroTikClient client) throws Exception {
-        int removed = 0;
+    /**
+     * Count bypassed HotSpot IP bindings and warn only — never delete
+     * them automatically. The owner's phone (management), AirMetro
+     * CPEs and APs are bypassed on purpose; deleting them here would
+     * lock the app out of the router and break the point-to-point
+     * link. Removing a bypass stays a deliberate per-device action
+     * (Customer tab / WinBox) after checking what the device is.
+     */
+    private void warnHotspotBypasses(MikroTikClient client) throws Exception {
+        int bypassed = 0;
         for (Map<String, String> r : query(client,
                 "/ip/hotspot/ip-binding/print")) {
-            if ("bypassed".equalsIgnoreCase(r.getOrDefault("type", ""))) {
-                client.command("/ip/hotspot/ip-binding/remove",
-                        "=.id=" + r.get(".id"));
-                removed++;
-            }
+            if ("bypassed".equalsIgnoreCase(r.getOrDefault("type", ""))
+                    && !"yes".equalsIgnoreCase(
+                            r.getOrDefault("disabled", "no")))
+                bypassed++;
         }
-        final int count = removed;
-        if (count > 0) log(tr("✓ Voucher မလိုဘဲဝင်ခွင့်ပြုထားတဲ့ device ")
-                + count + tr(" ခု ဖယ်ရှားပြီးပါပြီ"));
+        if (bypassed > 0) log(tr("⚠ Voucher မလိုဘဲ ဝင်ခွင့်ပြုထားတဲ့ device ")
+                + bypassed
+                + tr(" ခု ရှိပါတယ် — ကိုယ့်ဖုန်း/AP တွေ ပါနိုင်လို့ "
+                        + "အလိုအလျောက် မဖျက်ပါ။ မလိုတာကို Customer "
+                        + "tab ကနေ တစ်ခုချင်း စစ်ပြီး ဖျက်ပါ။"));
     }
 
     /** Find IPv4 networks attached to HotSpot server interfaces. */

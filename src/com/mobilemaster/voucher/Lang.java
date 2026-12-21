@@ -940,6 +940,14 @@ final class Lang {
         put("ရွေးထားတာ ", "Selected: ");
         put("သုံးချိန် ", "Used: ");
         put("  •  ကျန် ", "  •  Remaining: ");
+        put("⚠ Voucher မလိုဘဲ ဝင်ခွင့်ပြုထားတဲ့ device ",
+                "⚠ Devices allowed without a voucher: ");
+        put(" ခု ရှိပါတယ် — ကိုယ့်ဖုန်း/AP တွေ ပါနိုင်လို့ "
+                        + "အလိုအလျောက် မဖျက်ပါ။ မလိုတာကို Customer "
+                        + "tab ကနေ တစ်ခုချင်း စစ်ပြီး ဖျက်ပါ။",
+                " — not deleted automatically (your own phone/APs may "
+                        + "be among them). Check and remove unwanted "
+                        + "ones one by one in the Customer tab.");
         put(" ဘောက်ချာ ", " vouchers ");
         put(" ကုဒ်  •  ", " codes  •  ");
         put("PIN ထည့်ပါ", "Enter PIN");

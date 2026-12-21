@@ -177,9 +177,14 @@ public final class ValidityLogic {
 
     /**
      * Expiry/limit checker body for the mmv2-check scheduler (every 30s).
-     * RouterOS normally enforces limit-uptime and limit-bytes-total itself,
-     * but this explicit guard also removes an already-active session/cookie
-     * and disables the voucher as soon as either cumulative limit is reached.
+     * On RouterOS 6.49 the hotspot user counters (bytes-in/out, uptime)
+     * only absorb a session's traffic at logout, so mid-session they can
+     * still read 0 while the active session is far past the cap (seen:
+     * 7.40 GB used on a 5 GB voucher, user counter 0). The guard therefore
+     * sums user counter + active session counters before comparing with
+     * limit-bytes-total / limit-uptime, then removes the active
+     * session/cookie and disables the voucher as soon as either
+     * cumulative limit is reached.
      * The wall-clock VAL expiry remains separate and removes only marked VAL
      * users past EXP; DEV-only and unmarked users are not wall-clock removed.
      */
@@ -192,11 +197,18 @@ public final class ValidityLogic {
             "  :local uu [/ip hotspot user get $uid uptime];",
             "  :local bi [/ip hotspot user get $uid bytes-in];",
             "  :local bo [/ip hotspot user get $uid bytes-out];",
+            "  :local uname [/ip hotspot user get $uid name];",
+            // Add the live session: user counters lag until logout.
+            "  :foreach aid in=[/ip hotspot active find where"
+                    + " user=$uname] do={",
+            "    :set bi ($bi + [/ip hotspot active get $aid bytes-in]);",
+            "    :set bo ($bo + [/ip hotspot active get $aid bytes-out]);",
+            "    :set uu ($uu + [/ip hotspot active get $aid uptime]);",
+            "  }",
             "  :local reached false;",
             "  :if (($lu > 0s) && ($uu >= $lu)) do={ :set reached true; }",
             "  :if (($lb > 0) && (($bi + $bo) >= $lb)) do={ :set reached true; }",
             "  :if ($reached = true) do={",
-            "    :local uname [/ip hotspot user get $uid name];",
             "    /ip hotspot active remove [find user=$uname];",
             "    /ip hotspot cookie remove [find user=$uname];",
             "    /ip hotspot user disable $uid;",
@@ -206,7 +218,6 @@ public final class ValidityLogic {
                     + " && ([:typeof [:find $c \" EXP=\"]] != \"nil\")) do={",
             extractDigits(" EXP=", "exp"),
             "    :if (($exp > 0) && ($now >= $exp)) do={",
-            "      :local uname [/ip hotspot user get $uid name];",
             "      /ip hotspot active remove [find user=$uname];",
             "      /ip hotspot cookie remove [find user=$uname];",
             "      /ip hotspot user remove $uid;",
