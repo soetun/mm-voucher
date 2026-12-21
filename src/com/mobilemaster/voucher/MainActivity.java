@@ -5336,6 +5336,14 @@ public class MainActivity extends Activity {
     }
 
     private String usageLine(VoucherLogic.Client c) {
+        // A host entry with no active session and no bypass is not
+        // using the internet now (verified on RouterOS 6.49: no A/P
+        // flag, no active row); its byte counter is leftover traffic
+        // from an earlier session, so showing it as "Data used" made
+        // it look like free use. Show the state instead.
+        if (!c.hasVoucher() && !c.isBypassed() && !c.online
+                && !c.authorized)
+            return tr("မဝင်ရသေး");
         Map<String, String> voucher = voucherRowForCustomer(c.user);
         // Total voucher use = finished-session user counter + live
         // session bytes. c.bytes is max(host, active) and the host

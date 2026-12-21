@@ -845,6 +845,8 @@ final class Lang {
         put("Reset လုပ်မယ်", "Reset");
         put(" ခု ဖျက်မရပါ။", " could not be deleted.");
         put("ဘောက်ချာ မရှိ", "No voucher");
+        put("မဝင်ရသေး", "Not logged in");
+        put("Data သုံးပြီး ", "Data used: ");
         put("Data မပျက်ပါ။", "Data will not be lost.");
         put("ဖွင့်ထားပါတယ်", "Enabled");
         put("PIN ထပ်ထည့်ပါ", "Re-enter PIN");
