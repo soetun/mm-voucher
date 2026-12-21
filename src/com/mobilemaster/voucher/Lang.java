@@ -846,6 +846,7 @@ final class Lang {
         put(" ခု ဖျက်မရပါ။", " could not be deleted.");
         put("ဘောက်ချာ မရှိ", "No voucher");
         put("မဝင်ရသေး", "Not logged in");
+        put("အခု သုံးပြီး (GB) — Starlink app နဲ့ တိုက်ထည့်ပါ", "Used so far (GB) — sync with the Starlink app");
         put("Data သုံးပြီး ", "Data used: ");
         put("Data မပျက်ပါ။", "Data will not be lost.");
         put("ဖွင့်ထားပါတယ်", "Enabled");

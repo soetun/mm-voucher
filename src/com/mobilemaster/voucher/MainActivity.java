@@ -6073,6 +6073,17 @@ public class MainActivity extends Activity {
         box.addView(dayF);
         box.addView(label("Cap (TB)"));
         box.addView(capF);
+        // The meter only counts while the app polls the router, so
+        // app-closed days and router restarts lose traffic (seen:
+        // app 0.37 TB vs Starlink 1.9 TB). Let the owner sync the
+        // total to the Starlink app figure; counting continues from
+        // there on the next poll.
+        EditText usedF = field(String.valueOf(
+                Math.round(sp.getLong("total", 0) / 1e9)),
+                InputType.TYPE_CLASS_NUMBER
+                        | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        box.addView(label(tr("အခု သုံးပြီး (GB) — Starlink app နဲ့ တိုက်ထည့်ပါ")));
+        box.addView(usedF);
         dlg().setTitle("Starlink").setView(box)
                 .setPositiveButton(tr("သိမ်းမယ်"), (d, w) -> {
                     int day = (int) Math.max(1, Math.min(28,
@@ -6082,9 +6093,16 @@ public class MainActivity extends Activity {
                     catch (Exception ignored) { }
                     String cycle = new SimpleDateFormat("yyyy-MM-dd",
                             Locale.US).format(cycleStart(day).getTime());
-                    // Keep accumulated total; only re-key the cycle.
-                    sp.edit().putInt("day", day).putFloat("capTb", cap)
-                            .putString("cycle", cycle).apply();
+                    long usedGb = -1;
+                    try {
+                        usedGb = Math.round(Double.parseDouble(
+                                usedF.getText().toString()) * 1e9);
+                    } catch (Exception ignored) { }
+                    SharedPreferences.Editor ed = sp.edit()
+                            .putInt("day", day).putFloat("capTb", cap)
+                            .putString("cycle", cycle);
+                    if (usedGb >= 0) ed.putLong("total", usedGb);
+                    ed.apply();
                     updateStarlinkCard();
                 })
                 .setNegativeButton(tr("မလုပ်တော့"), null).show();
