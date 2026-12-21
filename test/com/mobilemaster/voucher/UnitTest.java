@@ -413,6 +413,26 @@ public class UnitTest {
                 "_session-bytes","1200","limit-bytes-total","1000"}),
                 printedSet, onlineSet) != VoucherLogic.EXPIRED)
             throw new AssertionError("session bytes reach data cap");
+        // Calendar expiry: EXP in the past wins; old unmarked used
+        // code created longer ago than its validity is expired, but
+        // unused old stock is not aged out (validity starts at login).
+        long nowMs = System.currentTimeMillis();
+        if (VoucherLogic.status(row.apply(new String[]{"name","EXP1",
+                "uptime","1h","limit-uptime","2d",
+                "comment","MM EXP=" + (nowMs / 1000L - 60)}),
+                printedSet, onlineSet) != VoucherLogic.EXPIRED)
+            throw new AssertionError("EXP past is expired");
+        if (VoucherLogic.status(row.apply(new String[]{"name","OLD1",
+                "uptime","1h","bytes-in","100","limit-uptime","2d",
+                "_created", String.valueOf(nowMs - 7L * 86400000L)}),
+                printedSet, onlineSet) != VoucherLogic.EXPIRED)
+            throw new AssertionError("old used unmarked is expired");
+        if (VoucherLogic.status(row.apply(new String[]{"name","OLD2",
+                "uptime","0s","bytes-in","0","bytes-out","0",
+                "limit-uptime","2d",
+                "_created", String.valueOf(nowMs - 7L * 86400000L)}),
+                printedSet, onlineSet) != VoucherLogic.UNUSED)
+            throw new AssertionError("old unused stock not aged out");
         if (VoucherLogic.status(row.apply(new String[]{"name","DISUSED",
                 "disabled","yes","uptime","2h","limit-uptime","1d"}),
                 printedSet, onlineSet) != VoucherLogic.EXPIRED)

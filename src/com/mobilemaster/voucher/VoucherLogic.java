@@ -80,7 +80,28 @@ public final class VoucherLogic {
         long limitBytes = parseLong(r.get("limit-bytes-total"));
         boolean disabled = "yes".equals(r.getOrDefault("disabled", "no"));
         boolean used = uptime > 0 || bytes > 0;
-        boolean limitReached = (limitUp > 0 && uptime >= limitUp)
+        // Calendar validity: MMV2 writes EXP=<epoch> at first login.
+        // Older unmarked codes have no EXP and RouterOS only counts
+        // cumulative online time, so a 2-day code created a week ago
+        // still looked "in use" (and still worked). For a used code
+        // with a known creation time, creation + validity in the past
+        // counts as expired; unused stock is never aged out here,
+        // because its validity starts at first login.
+        long nowSec = System.currentTimeMillis() / 1000L;
+        long exp = 0;
+        java.util.regex.Matcher em = java.util.regex.Pattern
+                .compile(" EXP=(\\d+)")
+                .matcher(r.getOrDefault("comment", ""));
+        if (em.find()) exp = parseLong(em.group(1));
+        boolean calendarExpired = exp > 0 && nowSec >= exp;
+        if (!calendarExpired && exp == 0 && used && limitUp > 0) {
+            long createdMs = parseLong(r.get("_created"));
+            if (createdMs > 0
+                    && nowSec >= createdMs / 1000L + limitUp)
+                calendarExpired = true;
+        }
+        boolean limitReached = calendarExpired
+                || (limitUp > 0 && uptime >= limitUp)
                 || (limitBytes > 0 && bytes >= limitBytes);
         if (limitReached || (disabled && used)) return EXPIRED;
         String name = r.getOrDefault("name", "");
