@@ -5162,11 +5162,32 @@ public class MainActivity extends Activity {
                                     "=.proplist=.id,name,profile,uptime,"
                                             + "limit-uptime,bytes-in,bytes-out,"
                                             + "limit-bytes-total,disabled,comment");
+                            // Fresh rows lack the local creation meta the
+                            // list status used, so calendar-expired old
+                            // codes re-checked as not expired and 0 were
+                            // deleted. Attach meta + online flag first.
+                            Map<String, String[]> meta = voucherMeta();
+                            java.util.Set<String> onlineNow = new HashSet<>();
+                            try {
+                                for (Map<String, String> a : query(client,
+                                        "/ip/hotspot/active/print",
+                                        "=.proplist=user")) {
+                                    String u = a.getOrDefault("user", "")
+                                            .trim();
+                                    if (!u.isEmpty()) onlineNow.add(u);
+                                }
+                            } catch (Exception ignored) { }
                             int done = 0, failed = 0;
                             for (Map<String, String> r : rows) {
                                 String name = r.getOrDefault("name", "");
                                 if (name.isEmpty() || name.equals("default-trial"))
                                     continue;
+                                if (onlineNow.contains(name)) continue;
+                                String[] m = meta.get(name);
+                                if (m != null) {
+                                    r.put("_created", m[0]);
+                                    r.put("_batch", m[1]);
+                                }
                                 // Re-check at delete time: only truly
                                 // expired, never online/in-use.
                                 if (voucherStatus(r)
