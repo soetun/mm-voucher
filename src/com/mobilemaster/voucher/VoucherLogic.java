@@ -430,6 +430,19 @@ public final class VoucherLogic {
         }
         if (active != null) for (Map<String, String> r : active) {
             Client c = getOrCreate(map, r.get("mac-address"), r.get("address"));
+            // Some restricted RouterOS API users receive active rows without
+            // address/mac fields. Keep those online users visible by user
+            // name instead of silently dropping the row.
+            if (c == null) {
+                String fallback = r.getOrDefault("user", "").trim();
+                if (!fallback.isEmpty()) {
+                    c = map.get("U:" + fallback);
+                    if (c == null) {
+                        c = new Client();
+                        map.put("U:" + fallback, c);
+                    }
+                }
+            }
             if (c == null) continue;
             c.present = true;
             c.online = true;
@@ -468,7 +481,8 @@ public final class VoucherLogic {
         List<Client> out = new ArrayList<>(map.values());
         for (Client c : out) {
             if (c.name == null || c.name.isEmpty())
-                c.name = c.mac.isEmpty() ? c.ip : c.mac.toLowerCase(Locale.US);
+                c.name = c.user != null && !c.user.isEmpty() ? c.user
+                        : (c.mac.isEmpty() ? c.ip : c.mac.toLowerCase(Locale.US));
         }
         // Online first, then voucher users, then name.
         out.sort((a, b) -> {

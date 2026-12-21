@@ -5218,7 +5218,8 @@ public class MainActivity extends Activity {
         customerQueryErrors.clear();
         withClient(tr("ဖောက်သည်စာရင်း ကြည့်နေပါတယ်"), client -> {
             List<Map<String, String>> active =
-                    querySafe(client, "/ip/hotspot/active/print");
+                    querySafe(client, "/ip/hotspot/active/print",
+                            "=.proplist=.id,user,address,mac-address,server,uptime,bytes-in,bytes-out");
             List<Map<String, String>> host =
                     querySafe(client, "/ip/hotspot/host/print");
             List<Map<String, String>> lease =
@@ -5233,9 +5234,9 @@ public class MainActivity extends Activity {
                 allCustomers.clear();
                 allCustomers.addAll(merged);
             }
-            int online = 0;
-            for (VoucherLogic.Client c : merged) if (c.online) online++;
-            activeCount = online;
+            // Count the authoritative active table, not only successfully
+            // merged MAC/IP rows. Restricted API users may omit those fields.
+            activeCount = active.size();
             ui.post(this::renderCustomers);
             ui.post(this::updateCounts);
             ui.post(this::warnCustomerPartial);

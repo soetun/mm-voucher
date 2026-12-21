@@ -515,6 +515,15 @@ public class UnitTest {
             throw new AssertionError("queue args "+qArgs);
         if (!VoucherLogic.fmtBytes(1048576).equals("1.0 MB"))
             throw new AssertionError("fmtBytes");
+        java.util.List<java.util.Map<String,String>> restrictedActive =
+                java.util.Arrays.asList(row.apply(new String[]{
+                        "user", "LIMITUSER", "uptime", "3m"}));
+        java.util.List<VoucherLogic.Client> fallbackClients =
+                VoucherLogic.mergeCustomers(restrictedActive, null, null, null, null);
+        if (fallbackClients.size() != 1 || !fallbackClients.get(0).online
+                || !fallbackClients.get(0).present
+                || !fallbackClients.get(0).name.equals("LIMITUSER"))
+            throw new AssertionError("restricted active fallback");
         System.out.println("v3.4 customers merge OK clients="+clients.size());
 
         // ---- v3.7 create vouchers logic ----
