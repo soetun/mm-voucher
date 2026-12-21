@@ -5197,8 +5197,8 @@ public class MainActivity extends Activity {
             java.util.Collections.synchronizedList(new ArrayList<>());
 
     private List<Map<String, String>> querySafe(MikroTikClient client,
-                                                String cmd) {
-        try { return query(client, cmd); }
+                                                String cmd, String... queries) {
+        try { return query(client, cmd, queries); }
         catch (Exception e) {
             customerQueryErrors.add(cmd);
             return new ArrayList<>();
