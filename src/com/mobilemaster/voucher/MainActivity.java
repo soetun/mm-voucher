@@ -6531,8 +6531,10 @@ public class MainActivity extends Activity {
                             }
                             ensureValiditySystem(client);
                             ui.post(() -> { savePackages(); renderPlans(); });
+                            removeHotspotBypasses(client);
+                            blockVpnProtocols(client, true);
                             blockTether(client, true);
-                            log(tr("✅ Hotspot Share Protection ဖွင့်ပြီးပါပြီ"));
+                            log(tr("✅ Hotspot Share + VPN bypass Protection ဖွင့်ပြီးပါပြီ"));
                         }))
                 .setNeutralButton(tr("Tether ပိတ်တာ ဖြုတ်မယ်"), (d, w) ->
                         withClient(tr("TTL rule ဖြုတ်နေပါတယ်"),
@@ -6540,8 +6542,9 @@ public class MainActivity extends Activity {
                 .setNegativeButton(tr("မလုပ်တော့ပါ"), null).show();
     }
 
-    /** TTL=1 toward local hotspot AP interfaces only. Bridge/PtP
-     *  interfaces are skipped so far-end customers are not cut. */
+    /** TTL=1 toward every HotSpot server interface, including bridge.
+     *  The old implementation skipped bridge interfaces, which made the
+     *  common hAP ax3 bridge hotspot completely ineffective. */
     private void blockTether(MikroTikClient client, boolean on) throws Exception {
         String comment = "MMV-NoTether";
         for (Map<String, String> r : client.command(
@@ -6557,8 +6560,7 @@ public class MainActivity extends Activity {
         int added = 0; StringBuilder skipped = new StringBuilder();
         for (Map<String, String> h : client.command("/ip/hotspot/print").rows) {
             String iface = h.getOrDefault("interface", "");
-            if (iface.isEmpty() || bridgePorts.contains(iface)
-                    || iface.startsWith("bridge")) {
+            if (iface.isEmpty()) {
                 if (skipped.length() > 0) skipped.append(", ");
                 skipped.append(iface);
                 continue;
@@ -6583,6 +6585,86 @@ public class MainActivity extends Activity {
                         + fSkip)
                 + (fFast ? tr("\n⚠ FastTrack ဖွင့်ထားလို့ Tether ပိတ်တာ ")
                         + tr("မထိရောက်နိုင်ပါ။") : "")));
+    }
+
+    /** Remove HotSpot IP bindings that bypass authentication and accounting. */
+    private void removeHotspotBypasses(MikroTikClient client) throws Exception {
+        int removed = 0;
+        for (Map<String, String> r : query(client,
+                "/ip/hotspot/ip-binding/print")) {
+            if ("bypassed".equalsIgnoreCase(r.getOrDefault("type", ""))) {
+                client.command("/ip/hotspot/ip-binding/remove",
+                        "=.id=" + r.get(".id"));
+                removed++;
+            }
+        }
+        final int count = removed;
+        if (count > 0) log(tr("✓ Voucher မလိုဘဲဝင်ခွင့်ပြုထားတဲ့ device ")
+                + count + tr(" ခု ဖယ်ရှားပြီးပါပြီ"));
+    }
+
+    /** Find IPv4 networks attached to HotSpot server interfaces. */
+    private List<String> hotspotNetworks(MikroTikClient client) throws Exception {
+        java.util.Set<String> interfaces = new java.util.HashSet<>();
+        for (Map<String, String> h : query(client, "/ip/hotspot/print")) {
+            String iface = h.getOrDefault("interface", "").trim();
+            if (!iface.isEmpty()) interfaces.add(iface);
+        }
+        List<String> out = new ArrayList<>();
+        for (Map<String, String> a : query(client, "/ip/address/print")) {
+            String iface = a.getOrDefault("interface",
+                    a.getOrDefault("actual-interface", ""));
+            String address = a.getOrDefault("address", "");
+            int slash = address.indexOf('/');
+            String network = a.getOrDefault("network", "");
+            if (interfaces.contains(iface) && slash > 0 && !network.isEmpty())
+                out.add(network + address.substring(slash));
+        }
+        return out;
+    }
+
+    /** Block common VPN transports from HotSpot networks so tunnels cannot
+     * escape per-user HotSpot accounting. HTTPS is intentionally not blocked. */
+    private void blockVpnProtocols(MikroTikClient client, boolean on) throws Exception {
+        String[] comments = {"MMV-BlockVPN-TCP", "MMV-BlockVPN-UDP",
+                "MMV-BlockVPN-GRE", "MMV-BlockVPN-ESP", "MMV-BlockVPN-AH"};
+        for (String comment : comments) {
+            for (Map<String, String> r : query(client,
+                    "/ip/firewall/filter/print", "?comment=" + comment))
+                client.command("/ip/firewall/filter/remove", "=.id=" + r.get(".id"));
+        }
+        if (!on) return;
+        List<String> networks = hotspotNetworks(client);
+        for (String net : networks) {
+            addHotspotDrop(client, net, "tcp", "1723", "MMV-BlockVPN-TCP");
+            addHotspotDrop(client, net, "udp", "1701,500,4500,1194,51820",
+                    "MMV-BlockVPN-UDP");
+            addHotspotDrop(client, net, "gre", "", "MMV-BlockVPN-GRE");
+            addHotspotDrop(client, net, "esp", "", "MMV-BlockVPN-ESP");
+            addHotspotDrop(client, net, "ah", "", "MMV-BlockVPN-AH");
+        }
+        if (networks.isEmpty())
+            log(tr("⚠ HotSpot network မတွေ့လို့ VPN rule မထည့်နိုင်ပါ"));
+        else
+            log(tr("✓ HotSpot VPN tunnel ports/protocols ပိတ်ပြီးပါပြီ (HTTPS မပိတ်ပါ)"));
+    }
+
+    private void addHotspotDrop(MikroTikClient client, String network,
+                                String protocol, String ports,
+                                String comment) throws Exception {
+        List<String> args = new ArrayList<>(java.util.Arrays.asList(
+                "/ip/firewall/filter/add", "=chain=forward",
+                "=src-address=" + network, "=protocol=" + protocol,
+                "=action=drop", "=comment=" + comment));
+        if (!ports.isEmpty()) args.add("=dst-port=" + ports);
+        for (Map<String, String> r : client.command(
+                "/ip/firewall/filter/print").rows) {
+            if (!"yes".equals(r.getOrDefault("dynamic", "no"))) {
+                args.add("=place-before=" + r.get(".id"));
+                break;
+            }
+        }
+        client.command(args.toArray(new String[0]));
     }
 
     // ----------------------------------------------------- settings menu
