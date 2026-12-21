@@ -5689,7 +5689,42 @@ public class MainActivity extends Activity {
         return num;
     }
 
-    /** Value of vouchers this phone created today / this month. */
+    /** Stable-enough local scope for the currently selected router. */
+    private String salesRouterId() {
+        String ip = ipField == null ? prefs().getString("ip", "")
+                : ipField.getText().toString().trim();
+        return "router:" + (ip.isEmpty() ? "unknown" : ip);
+    }
+
+    /** Load the new ledger and migrate the pre-v6.7 SharedPreferences ledger once. */
+    private SalesLedger salesLedger() {
+        String saved = prefs().getString("sales_ledger", "");
+        SalesLedger ledger = SalesLedger.deserialize(saved);
+        if (saved.isEmpty()) {
+            SharedPreferences old = getSharedPreferences("sales", MODE_PRIVATE);
+            for (Map.Entry<String, ?> e : old.getAll().entrySet()) {
+                try {
+                    String[] parts = e.getValue().toString().split(";", -1);
+                    if (parts.length < 2) continue;
+                    String[] key = e.getKey().split("\\|", 2);
+                    String code = key.length == 0 ? "" : key[0].trim();
+                    if (code.isEmpty()) continue;
+                    long at = VoucherLogic.parseLong(parts[0]);
+                    long price = VoucherLogic.parseLong(parts[1]);
+                    ledger.upsert(SalesLedger.Sale.create(salesRouterId(), code,
+                            "", "", price, at, SalesLedger.PAID, "migrated"));
+                } catch (Exception ignored) { }
+            }
+            saveSalesLedger(ledger);
+        }
+        return ledger;
+    }
+
+    private void saveSalesLedger(SalesLedger ledger) {
+        prefs().edit().putString("sales_ledger", ledger.serialize()).commit();
+    }
+
+    /** Value of vouchers this router sold today / this month. */
     private void updateSales() {
         if (salesToday == null) return;
         java.util.Calendar c = java.util.Calendar.getInstance();
@@ -5700,8 +5735,8 @@ public class MainActivity extends Activity {
         long day = c.getTimeInMillis();
         c.set(java.util.Calendar.DAY_OF_MONTH, 1);
         long month = c.getTimeInMillis();
-        SharedPreferences ledger = getSharedPreferences("sales", MODE_PRIVATE);
-        SharedPreferences.Editor edit = ledger.edit();
+        final String routerId = salesRouterId();
+        SalesLedger ledger = salesLedger();
         java.util.Set<String> printed = printedCodes();
         synchronized (allVouchers) {
             for (Map<String, String> r : allVouchers) {
@@ -5711,9 +5746,7 @@ public class MainActivity extends Activity {
                         || VoucherLogic.parseLong(r.getOrDefault("bytes-in", "0"))
                                 + VoucherLogic.parseLong(r.getOrDefault("bytes-out", "0")) > 0
                         || !"0s".equals(r.getOrDefault("uptime", "0s"));
-                if (!sold) continue; // unsold stock is not a sale
-                String key = code + "|" + r.getOrDefault("comment", "");
-                if (ledger.contains(key)) continue;
+                if (!sold) continue;
                 long at = VoucherLogic.parseLong(r.getOrDefault("_created", ""));
                 if (at <= 0) at = System.currentTimeMillis();
                 long price = VoucherLogic.priceFromComment(
@@ -5722,10 +5755,16 @@ public class MainActivity extends Activity {
                     Pkg pkg = planForProfile(r.getOrDefault("profile", ""));
                     price = pkg != null ? pkg.price : 0;
                 }
-                edit.putString(key, at + ";" + price);
+                String id = SalesLedger.idFor(routerId, code, at);
+                if (ledger.find(id) == null) {
+                    ledger.upsert(new SalesLedger.Sale(id, routerId, code,
+                            r.getOrDefault("profile", ""), "", price, at,
+                            SalesLedger.PAID, printed.contains(code)
+                                    ? "printed" : "used"));
+                }
             }
         }
-        edit.commit();
+        saveSalesLedger(ledger);
         long todaySum = 0, monthSum = 0, voucherBytes = 0;
         int todayCount = 0, monthCount = 0;
         synchronized (allVouchers) {
@@ -5734,13 +5773,11 @@ public class MainActivity extends Activity {
                         + VoucherLogic.parseLong(r.getOrDefault("bytes-out", "0"));
             }
         }
-        for (Object v : ledger.getAll().values()) {
-            String[] p = v.toString().split(";");
-            if (p.length < 2) continue;
-            long at = VoucherLogic.parseLong(p[0]);
-            long price = VoucherLogic.parseLong(p[1]);
-            if (at >= month) { monthSum += price; monthCount++; }
-            if (at >= day) { todaySum += price; todayCount++; }
+        for (SalesLedger.Sale sale : ledger.list()) {
+            if (!routerId.equals(sale.routerId) || SalesLedger.VOID.equals(sale.status)
+                    || SalesLedger.UNPAID.equals(sale.status)) continue;
+            if (sale.createdAt >= month) { monthSum += sale.price; monthCount++; }
+            if (sale.createdAt >= day) { todaySum += sale.price; todayCount++; }
         }
         salesNote.setText(tr("ဒီနေ့ ") + todayCount + tr(" စောင်  •  ဒီလ ") + monthCount
                 + tr(" စောင်  •  Data ") + gbText(voucherBytes));
@@ -6159,20 +6196,10 @@ public class MainActivity extends Activity {
     }
 
     private void shareSalesCsv() {
-        StringBuilder sb = new StringBuilder("code,created,price\n");
-        SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US);
-        for (Map.Entry<String, ?> e : getSharedPreferences("sales", MODE_PRIVATE)
-                .getAll().entrySet()) {
-            String[] p = e.getValue().toString().split(";");
-            if (p.length < 2) continue;
-            String code = e.getKey().split("\\|", 2)[0];
-            sb.append(code).append(',')
-                    .append(f.format(new Date(VoucherLogic.parseLong(p[0]))))
-                    .append(',').append(p[1]).append('\n');
-        }
+        String sb = salesLedger().toCsv();
         Intent i = new Intent(Intent.ACTION_SEND);
         i.setType("text/csv");
-        i.putExtra(Intent.EXTRA_TEXT, sb.toString());
+        i.putExtra(Intent.EXTRA_TEXT, sb);
         startActivity(Intent.createChooser(i, tr("CSV ပို့မယ်")));
     }
 
