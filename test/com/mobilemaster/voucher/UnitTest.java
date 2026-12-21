@@ -929,6 +929,38 @@ public class UnitTest {
         if (!dirs.equals(java.util.Arrays.asList("flash/custom")))
             throw new AssertionError("v6.4 html override " + dirs);
         System.out.println("v6.4 boolean/rate/portal-size OK");
+        // Production ledger: stable ids, router isolation, status totals, and tolerant restore.
+        SalesLedger ledger = new SalesLedger();
+        SalesLedger.Sale paid = SalesLedger.Sale.create("router-a", "SP001",
+                "1GB / 1 day", "09-123456789", 1500, 1700000000000L,
+                SalesLedger.PAID, "counter");
+        SalesLedger.Sale unpaid = SalesLedger.Sale.create("router-a", "SP002",
+                "5GB / 1 day", "", 3000, 1700000001000L,
+                SalesLedger.UNPAID, "");
+        SalesLedger.Sale otherRouter = SalesLedger.Sale.create("router-b", "SP001",
+                "1GB / 1 day", "", 9999, 1700000002000L,
+                SalesLedger.PAID, "");
+        if (!paid.id.equals(SalesLedger.idFor("router-a", "SP001", 1700000000000L)))
+            throw new AssertionError("ledger stable id");
+        ledger.upsert(paid); ledger.upsert(unpaid); ledger.upsert(otherRouter);
+        ledger.upsert(paid); // duplicate id must update, not create a second row
+        if (ledger.size() != 3 || ledger.totalRevenue("router-a", false) != 1500
+                || ledger.totalRevenue("router-b", false) != 9999
+                || ledger.count("router-a", SalesLedger.UNPAID) != 1)
+            throw new AssertionError("ledger scope/totals");
+        if (ledger.voidSale(paid.id, "refund") == null
+                || ledger.totalRevenue("router-a", false) != 0
+                || ledger.totalRevenue("router-a", true) != 1500)
+            throw new AssertionError("ledger void total");
+        SalesLedger restored = SalesLedger.deserialize(ledger.serialize()
+                + "\nmalformed|record\n");
+        if (restored.size() != 3 || restored.find(paid.id) == null
+                || !SalesLedger.VOID.equals(restored.find(paid.id).status)
+                || !SalesLedger.PAID.equals(restored.find(otherRouter.id).status))
+            throw new AssertionError("ledger round trip/malformed restore");
+        if (!restored.toCsv().startsWith("id,router_id,code,plan,customer,price"))
+            throw new AssertionError("ledger csv header");
+        System.out.println("production sales ledger OK");
         System.out.println("UNIT TESTS PASS");
     }
 }

@@ -99,6 +99,7 @@ java_sources = [
     SRC / "MikroTikClient.java", SRC / "DiscoveryLogic.java",
     SRC / "PlanLogic.java", SRC / "PortalThemes.java",
     SRC / "VoucherLogic.java", SRC / "ValidityLogic.java",
+    SRC / "SalesLedger.java",
     SRC / "EscPosLogic.java",
     TEST / "com" / "mobilemaster" / "voucher" / "UnitTest.java",
     TEST / "TestClient.java",
