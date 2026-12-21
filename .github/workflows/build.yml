@@ -20,6 +20,7 @@ jobs:
             src/com/mobilemaster/voucher/PortalThemes.java \
             src/com/mobilemaster/voucher/VoucherLogic.java \
             src/com/mobilemaster/voucher/ValidityLogic.java \
+            src/com/mobilemaster/voucher/SalesLedger.java \
             src/com/mobilemaster/voucher/EscPosLogic.java \
             test/com/mobilemaster/voucher/UnitTest.java
           java -cp build/test-classes com.mobilemaster.voucher.UnitTest
