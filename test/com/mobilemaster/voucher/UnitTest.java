@@ -737,6 +737,11 @@ public class UnitTest {
         String checker = ValidityLogic.CHECKER_SCRIPT;
         if (!checker.contains(ValidityLogic.MARKER)
                 || checker.contains(ValidityLogic.DEVICE_MARKER)
+                || !checker.contains("limit-uptime")
+                || !checker.contains("limit-bytes-total")
+                || !checker.contains("/ip hotspot active remove")
+                || !checker.contains("/ip hotspot cookie remove")
+                || !checker.contains("/ip hotspot user disable")
                 || !checker.contains("/ip hotspot user remove"))
             throw new AssertionError("checker script contents");
         // merge/strip preserving the owner's prior script exactly

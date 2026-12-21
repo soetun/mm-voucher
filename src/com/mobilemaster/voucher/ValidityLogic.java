@@ -176,14 +176,32 @@ public final class ValidityLogic {
             SCRIPT_END);
 
     /**
-     * Expiry checker body for the mmv2-check scheduler (every 30s).
-     * Removes active session + cookie + user for VAL users past EXP
-     * only; DEV-only and unmarked users are never touched.
+     * Expiry/limit checker body for the mmv2-check scheduler (every 30s).
+     * RouterOS normally enforces limit-uptime and limit-bytes-total itself,
+     * but this explicit guard also removes an already-active session/cookie
+     * and disables the voucher as soon as either cumulative limit is reached.
+     * The wall-clock VAL expiry remains separate and removes only marked VAL
+     * users past EXP; DEV-only and unmarked users are not wall-clock removed.
      */
     public static final String CHECKER_SCRIPT = String.join("\n",
             NOW_EPOCH,
             ":foreach uid in=[/ip hotspot user find] do={",
             "  :local c [/ip hotspot user get $uid comment];",
+            "  :local lu [/ip hotspot user get $uid limit-uptime];",
+            "  :local lb [/ip hotspot user get $uid limit-bytes-total];",
+            "  :local uu [/ip hotspot user get $uid uptime];",
+            "  :local bi [/ip hotspot user get $uid bytes-in];",
+            "  :local bo [/ip hotspot user get $uid bytes-out];",
+            "  :local reached false;",
+            "  :if (($lu > 0s) && ($uu >= $lu)) do={ :set reached true; }",
+            "  :if (($lb > 0) && (($bi + $bo) >= $lb)) do={ :set reached true; }",
+            "  :if ($reached = true) do={",
+            "    :local uname [/ip hotspot user get $uid name];",
+            "    /ip hotspot active remove [find user=$uname];",
+            "    /ip hotspot cookie remove [find user=$uname];",
+            "    /ip hotspot user disable $uid;",
+            "    :log info \"MobileMaster voucher limit reached: disabled\";",
+            "  }",
             "  :if (([:typeof [:find $c \"" + MARKER + "\"]] != \"nil\")"
                     + " && ([:typeof [:find $c \" EXP=\"]] != \"nil\")) do={",
             extractDigits(" EXP=", "exp"),
