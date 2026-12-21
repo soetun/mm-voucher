@@ -20,7 +20,7 @@ import java.util.Map;
  * share the same validation/export behavior.
  */
 public final class SalesLedger {
-    private SalesLedger() { }
+    public SalesLedger() { }
 
     public static final String PAID = "paid";
     public static final String UNPAID = "unpaid";
