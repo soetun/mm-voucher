@@ -16,7 +16,7 @@ import javax.crypto.spec.GCMParameterSpec;
 final class SecretStore {
     private static final String ALIAS = "mmv_router_secret";
 
-    private static SecretKey key() throws Exception {
+    private static synchronized SecretKey key() throws Exception {
         KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
         ks.load(null);
         SecretKey k = (SecretKey) ks.getKey(ALIAS, null);

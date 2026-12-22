@@ -29,6 +29,11 @@ public final class DishClient {
     }
 
     public static Status fetch() throws Exception {
+        return fetch(null);
+    }
+
+    public static Status fetch(javax.net.SocketFactory factory)
+            throws Exception {
         // Request{ get_status: {} } -> field 1004, length 0
         ByteArrayOutputStream req = new ByteArrayOutputStream();
         writeVarint(req, (1004L << 3) | 2);
@@ -40,7 +45,8 @@ public final class DishClient {
         grpc[3] = (byte) (len >> 8); grpc[4] = (byte) len;
         System.arraycopy(req.toByteArray(), 0, grpc, 5, len);
 
-        try (Socket s = new Socket()) {
+        try (Socket s = factory == null ? new Socket()
+                : factory.createSocket()) {
             s.connect(new InetSocketAddress("192.168.100.1", 9200), 4000);
             s.setSoTimeout(6000);
             OutputStream out = s.getOutputStream();
@@ -69,6 +75,9 @@ public final class DishClient {
                 int type = head[3] & 0xff, flags = head[4] & 0xff;
                 int stream = ((head[5] & 0x7f) << 24) | ((head[6] & 0xff) << 16)
                         | ((head[7] & 0xff) << 8) | (head[8] & 0xff);
+                if (flen < 0 || flen > 1_000_000
+                        || data.size() + flen > 2_000_000)
+                    throw new Exception("dish frame too large");
                 byte[] payload = new byte[flen];
                 if (flen > 0 && !readFully(in, payload)) break;
                 if (type == 0x4 && (flags & 0x1) == 0)
@@ -81,8 +90,10 @@ public final class DishClient {
             }
             byte[] all = data.toByteArray();
             if (all.length < 5) throw new Exception("dish no response");
+            if (all[0] != 0) throw new Exception("dish compressed");
             int mlen = ((all[1] & 0xff) << 24) | ((all[2] & 0xff) << 16)
                     | ((all[3] & 0xff) << 8) | (all[4] & 0xff);
+            if (mlen < 0) throw new Exception("dish bad length");
             byte[] msg = new byte[Math.min(mlen, all.length - 5)];
             System.arraycopy(all, 5, msg, 0, msg.length);
             return parse(msg);
@@ -94,6 +105,7 @@ public final class DishClient {
         List<Object> dish = top.get(2004);
         if (dish == null || dish.isEmpty())
             throw new Exception("dish status missing");
+        if (!(dish.get(0) instanceof byte[])) throw new Exception("dish bad");
         Map<Integer, List<Object>> st = fields((byte[]) dish.get(0));
         Status r = new Status();
         r.state = (int) varint(st, 1006);
@@ -103,13 +115,15 @@ public final class DishClient {
         r.dropRate = fixed32(st, 1003);
         List<Object> obs = st.get(1004);
         if (obs != null && !obs.isEmpty()) {
-            Map<Integer, List<Object>> o = fields((byte[]) obs.get(0));
+            Map<Integer, List<Object>> o = obs.get(0) instanceof byte[]
+                    ? fields((byte[]) obs.get(0)) : new HashMap<>();
             r.obstructed = fixed32(o, 1);
             r.currentlyObstructed = varint(o, 5) != 0;
         }
         List<Object> dev = st.get(2);
         if (dev != null && !dev.isEmpty())
-            r.uptimeS = varint(fields((byte[]) dev.get(0)), 1);
+            r.uptimeS = dev.get(0) instanceof byte[]
+                    ? varint(fields((byte[]) dev.get(0)), 1) : 0;
         return r;
     }
 
@@ -124,6 +138,7 @@ public final class DishClient {
             switch (wire) {
                 case 0: v = readVarint(b, pos); break;
                 case 5: {
+                    if (pos[0] + 4 > b.length) return map;
                     int bits = (b[pos[0]] & 0xff) | ((b[pos[0] + 1] & 0xff) << 8)
                             | ((b[pos[0] + 2] & 0xff) << 16)
                             | ((b[pos[0] + 3] & 0xff) << 24);
@@ -131,9 +146,12 @@ public final class DishClient {
                     v = Float.intBitsToFloat(bits);
                     break;
                 }
-                case 1: pos[0] += 8; v = 0L; break;
+                case 1:
+                    if (pos[0] + 8 > b.length) return map;
+                    pos[0] += 8; v = 0L; break;
                 case 2: {
                     int n = (int) readVarint(b, pos);
+                    if (n < 0 || pos[0] + n > b.length) return map;
                     byte[] sub = new byte[n];
                     System.arraycopy(b, pos[0], sub, 0, n);
                     pos[0] += n;

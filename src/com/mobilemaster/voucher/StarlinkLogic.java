@@ -93,6 +93,7 @@ public final class StarlinkLogic {
         sb.append("  :local delta 0;\n");
         sb.append("  :if ($last >= 0) do={ :if ($cur >= $last) do={"
                 + " :set delta ($cur - $last); } else={ :set delta $cur; } };\n");
+        sb.append("  :if ($total < 0) do={ :set total 0; };\n");
         sb.append("  :set total ($total + $delta);\n");
         sb.append("  /system scheduler set $sid comment=(\"")
                 .append(COMMENT_MARK)
@@ -100,6 +101,8 @@ public final class StarlinkLogic {
                         + " . \" cycle=").append(cycleStartWall).append("\");\n");
         // Now epoch (wall-clock-as-UTC), same method as ValidityLogic.
         sb.append(NOW_EPOCH);
+        sb.append("  :if ($now >= ").append(cycleEndWall)
+                .append(") do={ :set total 0; };\n");
         long span = Math.max(1, cycleEndWall - cycleStartWall);
         sb.append("  :local usedPm 0;\n");
         sb.append("  :if (").append(capBytes).append(" > 0) do={"
@@ -118,7 +121,8 @@ public final class StarlinkLogic {
         sb.append(" :if ($pacePm > 1250) do={ :set pct 50; } else={");
         sb.append(" :if ($pacePm > 1000) do={ :set pct 70; } } } } };\n");
         for (String[] p : profiles) {
-            // Profile names are app-sanitized ([A-Za-z0-9-]); base kbps int.
+            if (p[0] == null || !p[0].matches("[A-Za-z0-9_-]+")) continue;
+            try { Long.parseLong(p[1]); } catch (Exception e) { continue; }
             sb.append("  :do { :local k ((").append(p[1])
                     .append(" * $pct) / 100);"
                             + " :if ($k < 256) do={ :set k 256; };"

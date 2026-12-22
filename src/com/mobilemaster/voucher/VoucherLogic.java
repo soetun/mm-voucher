@@ -101,7 +101,8 @@ public final class VoucherLogic {
                 .matcher(r.getOrDefault("comment", ""));
         if (em.find()) exp = parseLong(em.group(1));
         boolean calendarExpired = exp > 0 && nowSec >= exp;
-        if (!calendarExpired && exp == 0 && used && limitUp > 0) {
+        if (!calendarExpired && exp == 0 && used && limitUp > 0
+                && !r.getOrDefault("comment", "").contains("MMV2")) {
             long createdMs = parseLong(r.get("_created"));
             if (createdMs > 0
                     && nowMs / 1000L >= createdMs / 1000L + limitUp)
@@ -499,6 +500,10 @@ public final class VoucherLogic {
         }
         if (queue != null) for (Map<String, String> r : queue) {
             if ("yes".equals(r.getOrDefault("disabled", "no"))) continue;
+            // Dynamic hotspot queues come from profile rate-limit;
+            // never adopt them as our MM- speed limit.
+            if ("yes".equals(r.getOrDefault("dynamic", "no"))) continue;
+            if (!r.getOrDefault("name", "").startsWith("MM-")) continue;
             String target = r.getOrDefault("target", "").trim();
             String ip = target.split("/")[0].trim();
             // Only attach queues that target a known device IP, or our

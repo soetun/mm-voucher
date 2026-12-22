@@ -375,12 +375,14 @@ public final class ValidityLogic {
             return createdMs / 1000L + tzOffsetSec + limitSec;
         if (comment != null) {
             java.util.regex.Matcher m = java.util.regex.Pattern
-                    .compile("(\\d{4})-(\\d{2})-(\\d{2})")
+                    .compile("(\\d{4})-(\\d{2})-(\\d{2})"
+                            + "(?: (\\d{2}):(\\d{2}))?")
                     .matcher(comment);
             if (m.find()) {
                 try {
                     SimpleDateFormat fmt = new SimpleDateFormat(
-                            "yyyy-MM-dd", Locale.US);
+                            m.group(4) != null ? "yyyy-MM-dd HH:mm"
+                                    : "yyyy-MM-dd", Locale.US);
                     fmt.setTimeZone(TimeZone.getTimeZone("UTC"));
                     fmt.setLenient(false);
                     long day = fmt.parse(m.group(0)).getTime() / 1000L;

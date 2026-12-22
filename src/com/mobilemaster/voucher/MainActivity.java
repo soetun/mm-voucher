@@ -1507,9 +1507,16 @@ public class MainActivity extends Activity {
 
         // API 35/36 edge-to-edge: pad for status/nav bars.
         shell.setOnApplyWindowInsetsListener((v, insets) -> {
-            android.graphics.Insets bars = insets.getInsets(
-                    android.view.WindowInsets.Type.systemBars());
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets bars = insets.getInsets(
+                        android.view.WindowInsets.Type.systemBars());
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            } else {
+                v.setPadding(insets.getSystemWindowInsetLeft(),
+                        insets.getSystemWindowInsetTop(),
+                        insets.getSystemWindowInsetRight(),
+                        insets.getSystemWindowInsetBottom());
+            }
             return insets;
         });
         setContentView(shell);
@@ -1707,7 +1714,15 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (currentPage == 5) showPage(2);
+        else if (currentPage != 0) showPage(0);
         else super.onBackPressed();
+    }
+
+    @Override
+    protected void onDestroy() {
+        executor.shutdownNow();
+        ui.removeCallbacksAndMessages(null);
+        super.onDestroy();
     }
 
     private void showPage(int idx) {
@@ -5173,11 +5188,37 @@ public class MainActivity extends Activity {
                                         "=.id=" + rows.get(0).get(".id"),
                                         "=mac-address=00:00:00:00:00:00");
                             } else {
+                                // Legacy code: stamp calendar expiry
+                                // from creation, not DEV (which would
+                                // make it cumulative-uptime forever).
+                                long limitSec = VoucherLogic
+                                        .durationSeconds(rows.get(0)
+                                                .getOrDefault("limit-uptime",
+                                                        ""));
+                                String[] metaRow = voucherMeta().get(code);
+                                long createdMs = metaRow == null ? 0
+                                        : VoucherLogic.parseLong(metaRow[0]);
+                                long exp = ValidityLogic
+                                        .legacyExpiryWallEpoch(comment,
+                                                createdMs, limitSec,
+                                                java.util.TimeZone
+                                                        .getDefault()
+                                                        .getOffset(System
+                                                                .currentTimeMillis())
+                                                        / 1000L);
+                                boolean usedCode = VoucherLogic
+                                        .durationSeconds(rows.get(0)
+                                                .getOrDefault("uptime", ""))
+                                        > 0;
+                                String stamp = limitSec > 0
+                                        ? " MMV2 VAL=" + limitSec
+                                                + (usedCode && exp > 0
+                                                        ? " EXP=" + exp : "")
+                                        : " " + ValidityLogic.DEVICE_MARKER;
                                 client.command("/ip/hotspot/user/set",
                                         "=.id=" + rows.get(0).get(".id"),
                                         "=mac-address=00:00:00:00:00:00",
-                                        "=comment=" + comment + " "
-                                                + ValidityLogic.DEVICE_MARKER);
+                                        "=comment=" + comment + stamp);
                             }
                             removeSessionsForUser(client, code);
                             fetchVouchersQuiet(client);
@@ -6261,12 +6302,12 @@ public class MainActivity extends Activity {
             try {
                 DishClient.Status st;
                 try {
-                    st = DishClient.fetch();
+                    st = DishClient.fetch(wifiFactory());
                 } catch (Exception first) {
                     // Phone is behind MikroTik NAT: dish needs a
                     // route via ether1 gateway, add it then retry.
                     ensureDishRoute();
-                    st = DishClient.fetch();
+                    st = DishClient.fetch(wifiFactory());
                 }
                 String state = st.state == 1 ? tr("✅ ချိတ်ဆက်ပြီး")
                         : st.state == 2 ? tr("🔍 Satellite ရှာနေတယ်")
@@ -6451,10 +6492,24 @@ public class MainActivity extends Activity {
             if (routerTotal >= 0 && routerCycle == startWall) {
                 // Router counted while app was closed: trust the
                 // larger total, sync it back into the app meter.
+                boolean appWins = total > routerTotal;
                 total = Math.max(total, routerTotal);
                 long routerLast = StarlinkLogic.valueFromComment(comment,
                         "last=");
                 if (routerLast >= 0) last = routerLast;
+                if (appWins) {
+                    // Calibrated app total already includes traffic
+                    // up to now; pin last to current counter or the
+                    // script re-counts it next minute.
+                    for (Map<String, String> iface : query(client,
+                            "/interface/print", "?name=ether1")) {
+                        long cur = VoucherLogic.parseLong(
+                                iface.get("rx-byte"))
+                                + VoucherLogic.parseLong(
+                                        iface.get("tx-byte"));
+                        if (cur > 0) last = cur;
+                    }
+                }
                 sp.edit().putLong("total", total).putLong("last", last)
                         .apply();
             }
@@ -6526,27 +6581,43 @@ public class MainActivity extends Activity {
         for (Map<String, String> sp2 :
                 query(client, "/ip/hotspot/profile/print")) {
             String loginBy = sp2.getOrDefault("login-by", "");
-            if (!loginBy.contains("cookie"))
+            if (!loginBy.contains("cookie")) {
+                String merged = loginBy.isEmpty()
+                        ? "cookie,http-chap,http-pap"
+                        : "cookie," + loginBy;
                 runStage(tr("cookie login ဖွင့် (")
                         + sp2.getOrDefault("name", "?") + ")",
                         () -> client.command("/ip/hotspot/profile/set",
                                 "=.id=" + sp2.get(".id"),
-                                "=login-by=cookie,http-chap,http-pap"));
+                                "=login-by=" + merged));
+            }
         }
         // Remove + re-add (v6.4): a pre-existing mmv2-check with a
         // future start-date or restricted policy would otherwise
         // silently never run, leaving expiry unenforced.
-        for (Map<String, String> sch : query(client,
+        List<Map<String, String>> checkerRows = query(client,
                 "/system/scheduler/print",
-                "?name=" + ValidityLogic.CHECKER_NAME))
-            client.command("/system/scheduler/remove",
-                    "=.id=" + sch.get(".id"));
-        client.command("/system/scheduler/add",
-                "=name=" + ValidityLogic.CHECKER_NAME,
-                "=interval=30s",
-                "=on-event=" + ValidityLogic.CHECKER_SCRIPT,
-                "=comment=MobileMaster MMV2 validity checker",
-                "=disabled=no");
+                "?name=" + ValidityLogic.CHECKER_NAME);
+        if (!checkerRows.isEmpty()) {
+            // Set in place: remove+add left a window with no
+            // checker if the add trapped or the app died between.
+            client.command("/system/scheduler/set",
+                    "=.id=" + checkerRows.get(0).get(".id"),
+                    "=interval=30s",
+                    "=on-event=" + ValidityLogic.CHECKER_SCRIPT,
+                    "=comment=MobileMaster MMV2 validity checker",
+                    "=disabled=no");
+            for (int i = 1; i < checkerRows.size(); i++)
+                client.command("/system/scheduler/remove",
+                        "=.id=" + checkerRows.get(i).get(".id"));
+        } else {
+            client.command("/system/scheduler/add",
+                    "=name=" + ValidityLogic.CHECKER_NAME,
+                    "=interval=30s",
+                    "=on-event=" + ValidityLogic.CHECKER_SCRIPT,
+                    "=comment=MobileMaster MMV2 validity checker",
+                    "=disabled=no");
+        }
         prefs().edit().putBoolean("expiry_on", true).apply();
       });
     }

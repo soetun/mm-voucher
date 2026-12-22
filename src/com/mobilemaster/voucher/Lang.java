@@ -22,6 +22,18 @@ final class Lang {
     private static final java.util.List<String> KEYS;
 
     static {
+        put("🛰 Dish status ဖတ်နေပါတယ်...", "🛰 Reading dish status...");
+        put("✅ ချိတ်ဆက်ပြီး", "✅ Connected");
+        put("🔍 Satellite ရှာနေတယ်", "🔍 Searching for satellite");
+        put("⏳ စတင်နေတယ်", "⏳ Booting");
+        put("အခြေအနေ ", "State ");
+        put(" (အခုပိတ်နေတယ်)", " (obstructed now)");
+        put("မတွေ့ပါ။ Search ရှင်းရန် ✕ နှိပ်ပါ။", "not found. Tap ✕ to clear search.");
+        put("cookie login ဖွင့် (", "Enable cookie login (");
+        put("Dish ကို မရောက်ပါ။ Starlink WiFi/router ပေါ်မှာ ", "Cannot reach dish. Be on the Starlink WiFi/router. ");
+        put("ရှိနေမှ ရပါမယ်။\n\n", "\n\n");
+        put("အတားအဆီး", "Obstruction");
+        put("Dish uptime", "Dish uptime");
         put("Web ပွင့်တယ် — MikroTik ဟုတ်/မဟုတ် မသေချာ (ISP router / hotspot portal ဖြစ်နိုင်)၊ browser မှာ http://IP ဝင်ကြည့်ပြီး WebFig login ပေါ်မှ IP > Services > api Enable လုပ်ပါ။ Hotspot voucher login ပေါ်ရင် အရင် login ဝင်ပါ။ အလိုအလျောက် မရွေးထားပါ", "Web is open — not sure if it's MikroTik (could be an ISP router / hotspot portal); open http://IP in a browser, and only if the WebFig login appears, enable IP > Services > api. If a Hotspot voucher login appears, log in first. Not auto-selected");
         put("Browser စစ်ရန်: http://10.10.10.1 နဲ့ http://192.168.88.1 — WebFig login ပေါ်ရင် IP > Services > api ဖွင့်ထားလား စစ်ပါ။ Hotspot voucher login ပေါ်ရင် အပေါ်က Bypass / အဓိက WiFi နည်း လုပ်ပါ။", "Browser check: http://10.10.10.1 and http://192.168.88.1 — if the WebFig login appears, check whether IP > Services > api is enabled. If the hotspot voucher login appears, use the Bypass / main WiFi method above.");
         put("Router ကို အလိုအလျောက် ရှာနိုင်ဖို့ ဆိုင် WiFi နာမည်ကို ကြည့်ခွင့် လိုပါတယ်။\n\nဒါက တည်နေရာ လိုက်ကြည့်တာ မဟုတ်ပါ — WiFi နာမည် သိရုံပဲ သုံးပါမယ်။ မပေးလည်း Gateway/IP တွေကို ဆက်စမ်းပေးပါမယ်။", "To find the Router automatically, permission to see the shop WiFi name is needed.\n\nThis is not location tracking — it will only be used to know the WiFi name. Even if you don't allow it, the Gateway/IPs will still be tested.");
