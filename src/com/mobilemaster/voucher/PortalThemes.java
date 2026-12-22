@@ -555,7 +555,7 @@ public final class PortalThemes {
                 + "<meta http-equiv=\"refresh\" content=\"30\">"
                 + "<title>" + esc(shopDisplay(shop)) + "</title>"
                 + "<style>" + t.loginCss
-                + ".online{display:inline-block;margin-top:12px;padding:5px 12px;"
+                + ".online{display:inline-block;margin-top:10px;padding:5px 10px;"
                 + "border-radius:99px;background:var(--chip);color:var(--accent);"
                 + "font-weight:700}.info{margin-top:12px;text-align:left}"
                 + ".row{display:flex;justify-content:space-between;gap:14px;"
