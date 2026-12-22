@@ -492,7 +492,7 @@ public final class PortalThemes {
                 + " autocorrect=\"off\" spellcheck=\"false\" required>"
                 + "<input type=\"hidden\" name=\"username\">"
                 + "<input type=\"hidden\" name=\"password\">"
-                + "<button class=\"btn\" type=\"submit\">🚀 Internet သုံးမယ်</button>"
+                + "<button class=\"btn\" type=\"submit\">Internet သုံးမယ်</button>"
                 + "</form>"
                 // MD5 in its own md5.js (uploaded alongside, v6.4):
                 // inlining it pushed login.html past the RouterOS 6.x
@@ -569,7 +569,7 @@ public final class PortalThemes {
                 + "color:var(--accent);font-weight:700;text-decoration:none}"
                 + "</style></head><body>"
                 + "<div class=\"card\"><h1>" + esc(shopDisplay(shop)) + "</h1>"
-                + "<div class=\"online\">● ချိတ်ဆက်ပြီး</div>"
+                + "<div class=\"online\">ချိတ်ဆက်ပြီး</div>"
                 + "<div id=\"warn\" style=\"display:none;margin-top:10px;"
                 + "padding:10px;border-radius:12px;background:#7f1d1d;"
                 + "color:#fff;font-weight:700\"></div>"
