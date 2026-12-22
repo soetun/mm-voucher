@@ -135,6 +135,12 @@ public class UnitTest {
                 "=rate-limit=5M/5M","=shared-users=1","=add-mac-cookie=yes",
                 "=mac-cookie-timeout=30d"})
             if (!addArgs.contains(need)) throw new AssertionError("add args missing "+need);
+        if (!"1d".equals(PlanLogic.cookieTimeout("1d"))
+                || !"2d".equals(PlanLogic.cookieTimeout("2d"))
+                || !"2h".equals(PlanLogic.cookieTimeout("2h"))
+                || !"30d".equals(PlanLogic.cookieTimeout("bad"))
+                || !"30d".equals(PlanLogic.cookieTimeout(null)))
+            throw new AssertionError("cookie timeout per plan");
         for (String bad : new String[]{"limit-bytes","limit-uptime","=price=","=comment="})
             if (addArgs.contains(bad)) throw new AssertionError("add args must not contain "+bad);
         String setArgs = String.join(" ", PlanLogic.profileSetArgs("*3","2500k/2500k",2000));

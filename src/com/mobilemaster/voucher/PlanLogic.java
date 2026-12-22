@@ -249,8 +249,21 @@ public final class PlanLogic {
         return profileAddArgs(profile, rate, price, 1, true);
     }
 
+    /** MAC-cookie lifetime = plan validity (1d plan remembers 1d). */
+    public static String cookieTimeout(String limit) {
+        if (limit != null && limit.trim().matches("[0-9]+[hdm]"))
+            return limit.trim();
+        return "30d";
+    }
+
     public static String[] profileAddArgs(String profile, String rate, int price,
                                           int sharedUsers, boolean macBind) {
+        return profileAddArgs(profile, rate, price, sharedUsers, macBind, null);
+    }
+
+    public static String[] profileAddArgs(String profile, String rate, int price,
+                                          int sharedUsers, boolean macBind,
+                                          String limit) {
         int shared = Math.max(1, Math.min(100, sharedUsers));
         return new String[]{
                 "/ip/hotspot/user/profile/add",
@@ -258,7 +271,7 @@ public final class PlanLogic {
                 "=rate-limit=" + rate,
                 "=shared-users=" + shared,
                 "=add-mac-cookie=" + (macBind ? "yes" : "no"),
-                "=mac-cookie-timeout=30d"};
+                "=mac-cookie-timeout=" + cookieTimeout(limit)};
     }
 
     /** Minimal fallback if a router rejects an optional property. */
@@ -276,6 +289,12 @@ public final class PlanLogic {
 
     public static String[] profileSetArgs(String id, String rate, int price,
                                           int sharedUsers, boolean macBind) {
+        return profileSetArgs(id, rate, price, sharedUsers, macBind, null);
+    }
+
+    public static String[] profileSetArgs(String id, String rate, int price,
+                                          int sharedUsers, boolean macBind,
+                                          String limit) {
         int shared = Math.max(1, Math.min(100, sharedUsers));
         return new String[]{
                 "/ip/hotspot/user/profile/set",
@@ -283,7 +302,7 @@ public final class PlanLogic {
                 "=rate-limit=" + rate,
                 "=shared-users=" + shared,
                 "=add-mac-cookie=" + (macBind ? "yes" : "no"),
-                "=mac-cookie-timeout=30d"};
+                "=mac-cookie-timeout=" + cookieTimeout(limit)};
     }
 
     public static String[] profileSetArgsMinimal(String id, String rate) {

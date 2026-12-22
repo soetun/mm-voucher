@@ -4116,7 +4116,7 @@ public class MainActivity extends Activity {
             throw new Exception(tr("ပလန် \"") + p.name + tr("\" မှာ Speed ")
                     + tr("မထည့်ရသေးပါ။ ပလန်ကို ပြင်ပြီး Speed ထည့်ပါ။"));
         client.command(PlanLogic.profileAddArgs(p.profile, p.rate, p.price,
-                1, true));
+                1, true, p.limit));
     }
 
     private void setProfile(MikroTikClient client, String id, Pkg p) throws Exception {
@@ -4124,7 +4124,7 @@ public class MainActivity extends Activity {
             throw new Exception(tr("ပလန် \"") + p.name + tr("\" မှာ Speed ")
                     + tr("မထည့်ရသေးပါ။ ပလန်ကို ပြင်ပြီး Speed ထည့်ပါ။"));
         client.command(PlanLogic.profileSetArgs(id, p.rate, p.price,
-                1, true));
+                1, true, p.limit));
     }
 
     /**
@@ -6409,10 +6409,14 @@ public class MainActivity extends Activity {
             // Auto re-login until expiry (owner 2026-12-22): MAC
             // cookie for 30 days so WiFi drops/reconnects never ask
             // for the code again; EXP/data cap still cut on time.
+            Pkg planPkg = planForProfile(
+                    prof.getOrDefault("name", ""));
+            String wantTimeout = PlanLogic.cookieTimeout(
+                    planPkg == null ? null : planPkg.limit);
             boolean cookieFix = !"yes".equals(
                     prof.getOrDefault("add-mac-cookie", ""))
-                    || !"30d".equals(
-                            prof.getOrDefault("mac-cookie-timeout", ""));
+                    || (planPkg != null && !wantTimeout.equals(
+                            prof.getOrDefault("mac-cookie-timeout", "")));
             if (!merged.equals(cur) || cookieFix)
                 runStage(tr("profile on-login script တင် (")
                         + prof.getOrDefault("name", "?") + ")",
@@ -6421,7 +6425,7 @@ public class MainActivity extends Activity {
                                 "=.id=" + prof.get(".id"),
                                 "=on-login=" + merged,
                                 "=add-mac-cookie=yes",
-                                "=mac-cookie-timeout=30d"));
+                                "=mac-cookie-timeout=" + wantTimeout));
         }
         // Every hotspot server profile must accept cookie login,
         // or the MAC cookie above can never auto-login.
