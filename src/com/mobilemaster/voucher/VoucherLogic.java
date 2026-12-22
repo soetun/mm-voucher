@@ -39,7 +39,10 @@ public final class VoucherLogic {
         boolean any = false;
         while (m.find()) {
             any = true;
-            long n = Long.parseLong(m.group(1));
+            long n;
+            try { n = Long.parseLong(m.group(1)); }
+            catch (NumberFormatException e) { return Long.MAX_VALUE / 4; }
+            if (n > 100000000L) return Long.MAX_VALUE / 4;
             switch (m.group(2)) {
                 case "w": total += n * 604800; break;
                 case "d": total += n * 86400; break;
@@ -72,7 +75,8 @@ public final class VoucherLogic {
     public static int status(Map<String, String> r, Set<String> printed,
                              Set<String> onlineUsers) {
         if (r == null) return UNUSED;
-        long uptime = durationSeconds(r.getOrDefault("uptime", ""));
+        long uptime = durationSeconds(r.getOrDefault("uptime", ""))
+                + durationSeconds(r.getOrDefault("_session-uptime", ""));
         long limitUp = durationSeconds(r.getOrDefault("limit-uptime", ""));
         // User counter + live session (counter lags until logout).
         long bytes = parseLong(r.get("bytes-in")) + parseLong(r.get("bytes-out"))
@@ -87,7 +91,10 @@ public final class VoucherLogic {
         // with a known creation time, creation + validity in the past
         // counts as expired; unused stock is never aged out here,
         // because its validity starts at first login.
-        long nowSec = System.currentTimeMillis() / 1000L;
+        // EXP is router wall-clock-as-UTC; compare in that convention.
+        long nowMs = System.currentTimeMillis();
+        long nowSec = nowMs / 1000L + java.util.TimeZone.getDefault()
+                .getOffset(nowMs) / 1000L;
         long exp = 0;
         java.util.regex.Matcher em = java.util.regex.Pattern
                 .compile(" EXP=(\\d+)")
@@ -97,13 +104,15 @@ public final class VoucherLogic {
         if (!calendarExpired && exp == 0 && used && limitUp > 0) {
             long createdMs = parseLong(r.get("_created"));
             if (createdMs > 0
-                    && nowSec >= createdMs / 1000L + limitUp)
+                    && nowMs / 1000L >= createdMs / 1000L + limitUp)
                 calendarExpired = true;
         }
         boolean limitReached = calendarExpired
                 || (limitUp > 0 && uptime >= limitUp)
                 || (limitBytes > 0 && bytes >= limitBytes);
-        if (limitReached || (disabled && used)) return EXPIRED;
+        // A manually disabled code is not expired: bulk-clean must
+        // never delete a paid code the owner only paused.
+        if (limitReached) return EXPIRED;
         String name = r.getOrDefault("name", "");
         if ((onlineUsers != null && onlineUsers.contains(name))
                 || "yes".equals(r.getOrDefault("_online", ""))) return ONLINE;

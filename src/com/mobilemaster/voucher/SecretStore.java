@@ -40,7 +40,8 @@ final class SecretStore {
     }
 
     static String decrypt(String stored) throws Exception {
-        String[] p = stored.split(":", 2);
+        String[] p = stored == null ? new String[0] : stored.split(":", 2);
+        if (p.length != 2) throw new IllegalArgumentException("bad secret");
         Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
         c.init(Cipher.DECRYPT_MODE, key(),
                 new GCMParameterSpec(128, Base64.decode(p[0], Base64.NO_WRAP)));

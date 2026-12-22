@@ -80,6 +80,14 @@ public final class SalesLedger {
         rows.put(sale.id, sale);
     }
 
+    /** Existing sale for a code on a router, any date (stable identity). */
+    public Sale findByCode(String routerId, String code) {
+        for (Sale s : rows.values())
+            if (s.routerId.equals(clean(routerId))
+                    && s.code.equals(clean(code))) return s;
+        return null;
+    }
+
     public Sale find(String id) {
         return id == null ? null : rows.get(id.trim());
     }
@@ -197,6 +205,9 @@ public final class SalesLedger {
 
     private static String csv(String s) {
         String v = s == null ? "" : s;
+        // Formula injection guard for Excel/Sheets.
+        if (!v.isEmpty() && "=+-@\t\r".indexOf(v.charAt(0)) >= 0)
+            v = "'" + v;
         return "\"" + v.replace("\"", "\"\"") + "\"";
     }
 

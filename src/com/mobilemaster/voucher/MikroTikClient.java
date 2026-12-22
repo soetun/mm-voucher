@@ -221,8 +221,12 @@ public class MikroTikClient {
 
     private List<String> readSentence() throws IOException, MikroTikException {
         List<String> words = new ArrayList<>();
+        long totalBytes = 0;
         while (true) {
             String word = readWord();
+            totalBytes += word.length();
+            if (totalBytes > 32_000_000L)
+                throw new MikroTikException("Reply too large", false);
             if (word.isEmpty()) return words; // zero-length word ends the sentence
             if (words.size() >= MAX_WORDS_PER_SENTENCE) {
                 throw new MikroTikException(
@@ -283,10 +287,16 @@ public class MikroTikClient {
 
     // ---- helpers for legacy login ----
 
-    static byte[] hexToBytes(String hex) {
+    static byte[] hexToBytes(String hex) throws MikroTikException {
+        if (hex == null || hex.length() % 2 != 0)
+            throw new MikroTikException("Bad login challenge", false);
         byte[] out = new byte[hex.length() / 2];
-        for (int i = 0; i < out.length; i++) {
-            out[i] = (byte) Integer.parseInt(hex.substring(i * 2, i * 2 + 2), 16);
+        try {
+            for (int i = 0; i < out.length; i++)
+                out[i] = (byte) Integer.parseInt(
+                        hex.substring(i * 2, i * 2 + 2), 16);
+        } catch (NumberFormatException e) {
+            throw new MikroTikException("Bad login challenge", false);
         }
         return out;
     }

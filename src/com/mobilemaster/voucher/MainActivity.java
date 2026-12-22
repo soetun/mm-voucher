@@ -540,8 +540,10 @@ public class MainActivity extends Activity {
         top.addView(appTitle);
         TextView ver = text("", 12, MUTED, false);
         top.addView(ver);
-        Button topRefresh = outlineButton("Refresh", BLUE);
-        topRefresh.setTextSize(12);
+        Button topRefresh = outlineButton("⟳", BLUE);
+        topRefresh.setTextSize(18);
+        topRefresh.setMinWidth(0);
+        topRefresh.setPadding(0, 0, 0, 0);
         topRefresh.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
         topRefresh.setOnClickListener(v -> {
             if (currentPage == 0) fetchRouterInfo();
@@ -719,8 +721,7 @@ public class MainActivity extends Activity {
         starBar.setMax(1000);
         starCard.addView(starBar);
         pointText = text("", 12, MUTED, false);
-        pointText.setSingleLine(true);
-        pointText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        // Multi-point text joins with newlines; single-line hid 2+. 
         pointText.setPadding(0, dp(3), 0, 0);
         pointText.setClickable(true);
         pointText.setOnClickListener(v -> pointsDialog());
@@ -1025,14 +1026,17 @@ public class MainActivity extends Activity {
         selectBar.addView(spacer(6));
         LinearLayout selectBtnRow = row();
         Button selDelete = outlineButton(tr("🗑 ဖျက်မယ်"), RED);
+        selDelete.setLayoutParams(new LinearLayout.LayoutParams(0, dp(48), 1f));
         selDelete.setOnClickListener(v -> confirmSelectedDelete());
         selectBtnRow.addView(selDelete);
         selectBtnRow.addView(gap());
         Button selShare = outlineButton(tr("Share ပို့မယ်"), BLUE);
+        selShare.setLayoutParams(new LinearLayout.LayoutParams(0, dp(48), 1f));
         selShare.setOnClickListener(v -> shareSelected());
         selectBtnRow.addView(selShare);
         selectBtnRow.addView(gap());
         Button selPrint = outlineButton(tr("Print ထုတ်မယ်"), TEAL);
+        selPrint.setLayoutParams(new LinearLayout.LayoutParams(0, dp(48), 1f));
         selPrint.setOnClickListener(v -> printSelected());
         selectBtnRow.addView(selPrint);
         selectBar.addView(selectBtnRow);
@@ -1932,6 +1936,7 @@ public class MainActivity extends Activity {
         b.setText(tr(s));
         b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         b.setMinHeight(dp(48));
+        b.setPadding(dp(8), 0, dp(8), 0);
         b.setTextColor(color);
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setAllCaps(false);
@@ -1994,7 +1999,10 @@ public class MainActivity extends Activity {
     private Button bigButton(String s, int color) {
         Button b = new Button(this);
         b.setText(tr(s));
-        b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setPadding(dp(8), 0, dp(8), 0);
         b.setTextColor(Color.WHITE);
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setAllCaps(false);
@@ -2007,7 +2015,7 @@ public class MainActivity extends Activity {
                 android.content.res.ColorStateList.valueOf(0x40FFFFFF), bg, null));
         b.setElevation(dp(2));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(56));
         b.setLayoutParams(lp);
         buttons.add(b);
         return b;
@@ -2020,7 +2028,10 @@ public class MainActivity extends Activity {
                 // Cancel buttons must stay usable while work is running.
                 if (b == createCancelBtn || b == cancelFindBtn)
                     b.setEnabled(true);
-                else b.setEnabled(busyCount == 0);
+                else {
+                    b.setEnabled(busyCount == 0);
+                    b.setAlpha(busyCount == 0 ? 1f : 0.5f);
+                }
             }
         });
     }
@@ -3010,10 +3021,24 @@ public class MainActivity extends Activity {
                         return;
                     }
                     if (!withVouchers && msg.toLowerCase(Locale.US).contains("in use")) {
+                        int[] cnt = {0, 0};
+                        synchronized (allVouchers) {
+                            for (Map<String, String> r : allVouchers)
+                                if (p.profile.equals(r.getOrDefault(
+                                        "profile", ""))) {
+                                    cnt[0]++;
+                                    if ("yes".equals(r.getOrDefault(
+                                            "_online", ""))) cnt[1]++;
+                                }
+                        }
                         dlg()
                                 .setTitle(tr("ဘောက်ချာ ရှိနေလို့ ဖျက်မရပါ"))
                                 .setMessage("\"" + p.name + tr("\" profile နဲ့ ")
-                                        + tr("ထုတ်ထားတဲ့ ဘောက်ချာတွေ ရှိနေပါတယ်။\n\n")
+                                        + tr("ထုတ်ထားတဲ့ ဘောက်ချာ ")
+                                        + cnt[0] + tr(" ခု ရှိနေပါတယ်")
+                                        + (cnt[1] > 0 ? tr(" (အခု online ")
+                                                + cnt[1] + tr(" ယောက် ပါပါတယ်)") : "")
+                                        + tr("။\n\n")
                                         + tr("အဲဒီ ဘောက်ချာတွေပါ အရင် ဖျက်ပြီး ")
                                         + tr("ပလန်ပါ ဖျက်မလား?"))
                                 .setPositiveButton(tr("ဘောက်ချာပါ ဖျက်ပြီး ပလန်ဖျက်မယ်"),
@@ -4256,6 +4281,14 @@ public class MainActivity extends Activity {
                             used.add(user);
                             created.add(new String[]{user, pass});
                             done = true;
+                        } catch (java.io.IOException e) {
+                            // Connection lost mid-batch: codes already
+                            // created must still be recorded/shown.
+                            failed++;
+                            if (failReason.isEmpty())
+                                failReason = tr("Router နဲ့ ချိတ်ဆက်မှု ပြတ်သွားပါတယ်");
+                            done = true;
+                            createCancelled = true;
                         } catch (MikroTikClient.MikroTikException e) {
                             if (VoucherLogic.isDuplicateTrap(e.getMessage())) {
                                 used.add(user);
@@ -4680,6 +4713,7 @@ public class MainActivity extends Activity {
                         + "mac-address");
         java.util.Set<String> online = new HashSet<>();
         Map<String, Long> sessionBytes = new java.util.HashMap<>();
+        Map<String, Long> sessionUptime = new java.util.HashMap<>();
         try {
             for (Map<String, String> a : query(client,
                     "/ip/hotspot/active/print",
@@ -4692,6 +4726,8 @@ public class MainActivity extends Activity {
                 long b = VoucherLogic.parseLong(a.get("bytes-in"))
                         + VoucherLogic.parseLong(a.get("bytes-out"));
                 sessionBytes.merge(u, b, Long::sum);
+                sessionUptime.merge(u, VoucherLogic.durationSeconds(
+                        a.getOrDefault("uptime", "")), Long::sum);
             }
             activeCount = online.size();
         } catch (Exception ignored) { }
@@ -4705,6 +4741,9 @@ public class MainActivity extends Activity {
                 Long sb = sessionBytes.get(name);
                 if (sb != null && sb > 0)
                     r.put("_session-bytes", String.valueOf(sb));
+                Long su = sessionUptime.get(name);
+                if (su != null && su > 0)
+                    r.put("_session-uptime", su + "s");
                 String[] m = meta.get(name);
                 if (m != null) {
                     r.put("_created", m[0]);
@@ -4862,19 +4901,30 @@ public class MainActivity extends Activity {
         Pkg pkg = planForProfile(profile);
         StringBuilder sub = new StringBuilder();
         sub.append(pkg != null ? pkg.name : profile);
-        if (pkg != null) {
+        // The voucher's own limit/price, not today's edited plan:
+        // editing a plan must not relabel stock already created.
+        long ownLimit = VoucherLogic.durationSeconds(
+                r.getOrDefault("limit-uptime", ""));
+        if (ownLimit > 0) {
+            if (ownLimit % 86400 == 0)
+                sub.append("  •  ").append(ownLimit / 86400).append(tr(" ရက်"));
+            else if (ownLimit % 3600 == 0)
+                sub.append("  •  ").append(ownLimit / 3600).append(tr(" နာရီ"));
+            else
+                sub.append("  •  ").append(ownLimit / 60).append(tr(" မိနစ်"));
+        } else if (pkg != null) {
             int[] lim = PlanLogic.parseLimit(pkg.limit);
             if (lim != null)
                 sub.append("  •  ").append(lim[0])
                         .append(lim[1] == 1 ? tr(" ရက်") : tr(" နာရီ"));
-            if (pkg.price > 0)
-                sub.append("  •  ").append(myNum(pkg.price)).append(tr(" ကျပ်"));
-        } else {
-            int price = VoucherLogic.priceFromComment(
-                    r.getOrDefault("comment", ""));
-            if (price > 0)
-                sub.append("  •  ").append(myNum(price)).append(tr(" ကျပ်"));
         }
+        int ownPrice = VoucherLogic.priceFromComment(
+                r.getOrDefault("comment", ""));
+        long showPrice = ownPrice > 0 ? ownPrice
+                : (pkg != null ? pkg.price : 0);
+        if (showPrice > 0)
+            sub.append("  •  ").append(myNum(showPrice))
+                    .append("\u00A0").append(tr("ကျပ်"));
         TextView subView = text(sub.toString(), 12, MUTED, false);
         subView.setPadding(0, dp(3), 0, 0);
         col.addView(subView);
@@ -4997,6 +5047,16 @@ public class MainActivity extends Activity {
                                             + "limit-uptime,bytes-in,"
                                             + "bytes-out,disabled,comment");
                             Map<String, String[]> meta = voucherMeta();
+                            java.util.Set<String> onlineNow = new HashSet<>();
+                            try {
+                                for (Map<String, String> a : query(client,
+                                        "/ip/hotspot/active/print",
+                                        "=.proplist=user")) {
+                                    String u = a.getOrDefault("user", "")
+                                            .trim();
+                                    if (!u.isEmpty()) onlineNow.add(u);
+                                }
+                            } catch (Exception ignored) { }
                             long tz = java.util.TimeZone.getDefault()
                                     .getOffset(System.currentTimeMillis())
                                     / 1000L;
@@ -5013,7 +5073,8 @@ public class MainActivity extends Activity {
                                     continue;
                                 long limit = VoucherLogic.durationSeconds(
                                         r.getOrDefault("limit-uptime", ""));
-                                boolean used = VoucherLogic.durationSeconds(
+                                boolean used = onlineNow.contains(name)
+                                        || VoucherLogic.durationSeconds(
                                         r.getOrDefault("uptime", "")) > 0
                                         || VoucherLogic.parseLong(
                                                 r.get("bytes-in"))
@@ -5068,9 +5129,23 @@ public class MainActivity extends Activity {
                                     "/ip/hotspot/user/print", "?name=" + code);
                             if (rows.isEmpty())
                                 throw new Exception(tr("Code မတွေ့ပါ: ") + code);
-                            client.command("/ip/hotspot/user/set",
-                                    "=.id=" + rows.get(0).get(".id"),
-                                    "=mac-address=00:00:00:00:00:00");
+                            ensureValiditySystem(client);
+                            String comment = rows.get(0).getOrDefault(
+                                    "comment", "");
+                            // Unmarked legacy code: stamp DEV marker or
+                            // the reset code would never re-bind and
+                            // could be shared on any device.
+                            if (ValidityLogic.isMarked(comment)) {
+                                client.command("/ip/hotspot/user/set",
+                                        "=.id=" + rows.get(0).get(".id"),
+                                        "=mac-address=00:00:00:00:00:00");
+                            } else {
+                                client.command("/ip/hotspot/user/set",
+                                        "=.id=" + rows.get(0).get(".id"),
+                                        "=mac-address=00:00:00:00:00:00",
+                                        "=comment=" + comment + " "
+                                                + ValidityLogic.DEVICE_MARKER);
+                            }
                             removeSessionsForUser(client, code);
                             fetchVouchersQuiet(client);
                             ui.post(() -> infoDialog(tr("✅ Reset ပြီးပါပြီ"),
@@ -5191,13 +5266,12 @@ public class MainActivity extends Activity {
                 client.command("/system/scheduler/remove",
                         "=.id=" + sch.get(".id"));
         }
-        String id = r.get(".id");
-        if (id == null || id.isEmpty()) {
-            List<Map<String, String>> rows = query(client,
-                    "/ip/hotspot/user/print", "?name=" + name);
-            if (rows.isEmpty()) return;
-            id = rows.get(0).get(".id");
-        }
+        // Never trust a cached .id: RouterOS reuses ids after
+        // deletions, so a stale list could delete another customer.
+        List<Map<String, String>> rows = query(client,
+                "/ip/hotspot/user/print", "?name=" + name);
+        if (rows.isEmpty()) return;
+        String id = rows.get(0).get(".id");
         client.command("/ip/hotspot/user/remove", "=.id=" + id);
         // Deleted codes must not stay printable/shareable.
         lastCodes.remove(name);
@@ -5262,7 +5336,12 @@ public class MainActivity extends Activity {
                                             .trim();
                                     if (!u.isEmpty()) onlineNow.add(u);
                                 }
-                            } catch (Exception ignored) { }
+                            } catch (Exception e) {
+                                // Without the online list we cannot
+                                // keep the "never delete online" promise.
+                                throw new Exception(tr(
+                                        "Online စာရင်း ဖတ်မရလို့ မဖျက်ပါ"));
+                            }
                             int done = 0, failed = 0;
                             for (Map<String, String> r : rows) {
                                 String name = r.getOrDefault("name", "");
@@ -5945,11 +6024,23 @@ public class MainActivity extends Activity {
                 if (code.isEmpty()) continue;
                 boolean sold = printed.contains(code)
                         || VoucherLogic.parseLong(r.getOrDefault("bytes-in", "0"))
-                                + VoucherLogic.parseLong(r.getOrDefault("bytes-out", "0")) > 0
-                        || !"0s".equals(r.getOrDefault("uptime", "0s"));
+                                + VoucherLogic.parseLong(r.getOrDefault("bytes-out", "0"))
+                                + VoucherLogic.parseLong(
+                                        r.getOrDefault("_session-bytes", "0")) > 0
+                        || VoucherLogic.durationSeconds(
+                                r.getOrDefault("uptime", "")) > 0;
                 if (!sold) continue;
+                // One sale per code per router, forever: identity must
+                // not depend on "now" or every refresh re-counts it.
+                if (ledger.findByCode(routerId, code) != null) continue;
                 long at = VoucherLogic.parseLong(r.getOrDefault("_created", ""));
-                if (at <= 0) at = System.currentTimeMillis();
+                if (at <= 0) {
+                    // Legacy code: use its comment batch date, else 0
+                    // (counted in neither today nor month, never dup).
+                    long exp = ValidityLogic.legacyExpiryWallEpoch(
+                            r.getOrDefault("comment", ""), 0, 1, 0);
+                    at = exp > 0 ? (exp - 1) * 1000L : 0;
+                }
                 long price = VoucherLogic.priceFromComment(
                         r.getOrDefault("comment", ""));
                 if (price <= 0) {
@@ -6471,14 +6562,36 @@ public class MainActivity extends Activity {
         AlertDialog d = dlg().setTitle(tr("PIN ထည့်ပါ")).setView(e)
                 .setCancelable(false).setPositiveButton(tr("ဖွင့်မယ်"), null).show();
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            long lockUntil = prefs().getLong("pin_lock_until", 0);
+            if (System.currentTimeMillis() < lockUntil) {
+                e.setError(tr("ခဏစောင့်ပါ"));
+                return;
+            }
             try {
                 if (SecretStore.decrypt(pin).equals(e.getText().toString())) {
+                    prefs().edit().putInt("pin_fails", 0)
+                            .putLong("pin_lock_until", 0).apply();
                     pinShowing = false;
                     content.setVisibility(View.VISIBLE);
                     d.dismiss();
-                } else e.setError(tr("PIN မှားနေပါတယ်"));
+                } else {
+                    int fails = prefs().getInt("pin_fails", 0) + 1;
+                    long wait = fails >= 5
+                            ? Math.min(300000L, 30000L << (fails - 5)) : 0;
+                    prefs().edit().putInt("pin_fails", fails)
+                            .putLong("pin_lock_until",
+                                    System.currentTimeMillis() + wait)
+                            .apply();
+                    e.setError(tr("PIN မှားနေပါတယ်"));
+                }
             } catch (Exception ex) {
-                e.setError(tr("PIN စစ်မရပါ"));
+                // Keystore key invalidated: never lock the owner out
+                // forever; clear the PIN and let them set a new one.
+                prefs().edit().remove("pin_enc").apply();
+                pinShowing = false;
+                content.setVisibility(View.VISIBLE);
+                d.dismiss();
+                toast(tr("PIN ပြန်သတ်မှတ်ပါ"));
             }
         });
     }

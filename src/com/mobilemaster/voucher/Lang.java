@@ -216,7 +216,7 @@ final class Lang {
         put("၃။ A ပထမဝင်ချိန်ကနေ ၃ မိနစ် စောင့်ပါ — ", "3. Wait 3 minutes from A's first login — ");
         put("သပ်သပ် ပလန်အသစ် ဆိုရင် နာမည်ပြောင်းပါ။", "For a separate new plan, change the name.");
         put("Router ဆက်တင် အများကြီး ပြောင်းပါမယ်:\n", "Many Router settings will change:\n");
-        put("• Hotspot server စစ်ပြီး/ပြင်ပြီးပါပြီ", "��� Hotspot server checked/fixed");
+        put("• Hotspot server စစ်ပြီး/ပြင်ပြီးပါပြီ", "Hotspot server checked/fixed");
         put("✓ Internet ထွက်ဖို့ NAT ဆောက်ပြီးပါပြီ", "✓ NAT for Internet access created");
         put("• ဆိုင် network ကာကွယ်မှု စစ်ပြီးပါပြီ", "• Shop network protection checked");
         put("voucher code ထည့်ရင် internet ရပါမယ်။\n", "enter a voucher code to get internet.\n");
@@ -846,6 +846,15 @@ final class Lang {
         put(" ခု ဖျက်မရပါ။", " could not be deleted.");
         put("ဘောက်ချာ မရှိ", "No voucher");
         put("မဝင်ရသေး", "Not logged in");
+        put("ပင်မ", "Home");
+        put("ထည့်မယ်", "Add");
+        put("ခဏစောင့်ပါ", "Please wait");
+        put("PIN ပြန်သတ်မှတ်ပါ", "Please set a new PIN");
+        put("Online စာရင်း ဖတ်မရလို့ မဖျက်ပါ", "Could not read online list; nothing deleted");
+        put("Router နဲ့ ချိတ်ဆက်မှု ပြတ်သွားပါတယ်", "Connection to router lost");
+        put(" ခု ရှိနေပါတယ်", " codes exist");
+        put("အခု online ", "online now: ");
+        put(" ယောက် ပါပါတယ်", " people included");
         put("⏳  Code အဟောင်းတွေကို ကုန်ဆုံးရက် ထည့်မယ်", "⏳  Stamp expiry on old codes");
         put("Code အဟောင်း ကုန်ဆုံးရက် ထည့်မလား?", "Stamp expiry on old codes?");
         put("သုံးပြီးသား code အဟောင်းတွေမှာ ", "Used old codes get an expiry of ");

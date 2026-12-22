@@ -419,7 +419,9 @@ public class UnitTest {
         long nowMs = System.currentTimeMillis();
         if (VoucherLogic.status(row.apply(new String[]{"name","EXP1",
                 "uptime","1h","limit-uptime","2d",
-                "comment","MM EXP=" + (nowMs / 1000L - 60)}),
+                "comment","MM EXP=" + (nowMs / 1000L
+                        + java.util.TimeZone.getDefault().getOffset(nowMs) / 1000L
+                        - 60)}),
                 printedSet, onlineSet) != VoucherLogic.EXPIRED)
             throw new AssertionError("EXP past is expired");
         if (VoucherLogic.status(row.apply(new String[]{"name","OLD1",
@@ -435,8 +437,8 @@ public class UnitTest {
             throw new AssertionError("old unused stock not aged out");
         if (VoucherLogic.status(row.apply(new String[]{"name","DISUSED",
                 "disabled","yes","uptime","2h","limit-uptime","1d"}),
-                printedSet, onlineSet) != VoucherLogic.EXPIRED)
-            throw new AssertionError("disabled used is expired");
+                printedSet, onlineSet) != VoucherLogic.IN_USE)
+            throw new AssertionError("disabled used is not expired");
         // counts() folds PRINTED into UNUSED (chip semantics, matches
         // filter UNUSED including printed): raw UNUSED=2 (UNUSED1 +
         // DISABLED1), PRINTED=1, so chip UNUSED=3; EXPIRED=3.

@@ -191,6 +191,7 @@ public final class ValidityLogic {
     public static final String CHECKER_SCRIPT = String.join("\n",
             NOW_EPOCH,
             ":foreach uid in=[/ip hotspot user find] do={",
+            "  :do {",
             "  :local c [/ip hotspot user get $uid comment];",
             "  :local lu [/ip hotspot user get $uid limit-uptime];",
             "  :local lb [/ip hotspot user get $uid limit-bytes-total];",
@@ -225,6 +226,7 @@ public final class ValidityLogic {
                     + " removed\";",
             "    }",
             "  }",
+            "  } on-error={}",
             "}");
 
     /**
