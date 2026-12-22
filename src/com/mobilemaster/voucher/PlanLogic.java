@@ -8,7 +8,7 @@ import java.util.Locale;
  * RouterOS 6.49 notes:
  *  - /ip/hotspot/user/profile/add accepts name, rate-limit (rx/tx, e.g.
  *    5M/5M or 2500k/2500k), shared-users, add-mac-cookie,
- *    mac-cookie-timeout (time, e.g. 3d), session-timeout, idle-timeout,
+ *    mac-cookie-timeout (time, e.g. 30d), session-timeout, idle-timeout,
  *    keepalive-timeout, status-autorefresh, address-pool,
  *    transparent-proxy and on-login/on-logout. NOTE: unlike hotspot
  *    USERS, user PROFILES have no "comment" property on RouterOS
@@ -258,7 +258,7 @@ public final class PlanLogic {
                 "=rate-limit=" + rate,
                 "=shared-users=" + shared,
                 "=add-mac-cookie=" + (macBind ? "yes" : "no"),
-                "=mac-cookie-timeout=3d"};
+                "=mac-cookie-timeout=30d"};
     }
 
     /** Minimal fallback if a router rejects an optional property. */
@@ -283,7 +283,7 @@ public final class PlanLogic {
                 "=rate-limit=" + rate,
                 "=shared-users=" + shared,
                 "=add-mac-cookie=" + (macBind ? "yes" : "no"),
-                "=mac-cookie-timeout=3d"};
+                "=mac-cookie-timeout=30d"};
     }
 
     public static String[] profileSetArgsMinimal(String id, String rate) {

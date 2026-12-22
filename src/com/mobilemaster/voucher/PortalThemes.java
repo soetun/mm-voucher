@@ -573,11 +573,15 @@ public final class PortalThemes {
                 + "text-decoration:none}</style></head><body>"
                 + "<div class=\"card\"><h1>" + esc(shopDisplay(shop)) + "</h1>"
                 + "<div class=\"online\">● ချိတ်ဆက်ပြီး</div>"
+                + "<div id=\"warn\" style=\"display:none;margin-top:10px;"
+                + "padding:10px;border-radius:12px;background:#7f1d1d;"
+                + "color:#fff;font-weight:700\"></div>"
                 + "<div class=\"info\">"
                 + row("ဘောက်ချာ Code", "$(username)")
                 + row("သုံးချိန်", "$(uptime)")
                 + "$(if session-time-left)"
-                + row("ကျန်ချိန်", "$(session-time-left)")
+                + row("ကျန်ချိန်",
+                        "<span id=\"tleft\">$(session-time-left)</span>")
                 + "$(endif)"
                 + row("Download", "$(bytes-out-nice)")
                 + row("Upload", "$(bytes-in-nice)")
@@ -586,16 +590,27 @@ public final class PortalThemes {
                         "<span id=\"remain\" data-bytes=\"$(remain-bytes-total)\">"
                         + "$(remain-bytes-total)</span>")
                 + "$(endif)"
-                + "$(if ip)" + row("IP", "$(ip)") + "$(endif)"
-                + "$(if mac)" + row("MAC", "$(mac)") + "$(endif)"
                 + "</div>"
                 + "<a class=\"btn\" href=\"$(link-orig)\">🚀 Internet သုံးမယ်</a>"
                 + "<a class=\"btn2\" href=\"$(link-logout)\">Logout လုပ်မယ်</a>"
-                + "<script>(function(){var e=document.getElementById('remain');"
-                + "if(!e)return;var n=parseFloat(e.getAttribute('data-bytes'));"
-                + "if(isNaN(n))return;var u=['B','KB','MB','GB','TB'],i=0;"
-                + "while(n>=1024&&i<u.length-1){n/=1024;i++;}"
-                + "e.textContent=(i==0?n:Math.round(n*100)/100)+' '+u[i];})();</script>"
+                + "<script>(function(){var msgs=[];"
+                + "var e=document.getElementById('remain');"
+                + "if(e){var n=parseFloat(e.getAttribute('data-bytes'));"
+                + "if(!isNaN(n)){var u=['B','KB','MB','GB','TB'],i=0,v=n;"
+                + "while(v>=1024&&i<u.length-1){v/=1024;i++;}"
+                + "e.textContent=(i==0?v:Math.round(v*100)/100)+' '+u[i];"
+                + "if(n<524288000)msgs.push('⚠ Data ကုန်တော့မယ် — ကျန် '"
+                + "+e.textContent);}}"
+                + "var t=document.getElementById('tleft');"
+                + "if(t){var s=t.textContent,m=0,g;"
+                + "g=s.match(/([0-9]+)w/);if(g)m+=g[1]*10080;"
+                + "g=s.match(/([0-9]+)d/);if(g)m+=g[1]*1440;"
+                + "g=s.match(/([0-9]+)h/);if(g)m+=g[1]*60;"
+                + "g=s.match(/([0-9]+)m/);if(g)m+=+g[1];"
+                + "if(m>0&&m<60)msgs.push('⚠ အချိန် ကုန်တော့မယ် — ကျန် '+s);}"
+                + "if(msgs.length){var w=document.getElementById('warn');"
+                + "w.textContent=msgs.join('  ');w.style.display='block';"
+                + "if(navigator.vibrate)navigator.vibrate(200);}})();</script>"
                 + closePage();
     }
 

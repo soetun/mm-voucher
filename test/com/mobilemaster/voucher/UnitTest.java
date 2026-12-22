@@ -133,7 +133,7 @@ public class UnitTest {
         String addArgs = String.join(" ", PlanLogic.profileAddArgs("7days","5M/5M",5000));
         for (String need : new String[]{"/ip/hotspot/user/profile/add","=name=7days",
                 "=rate-limit=5M/5M","=shared-users=1","=add-mac-cookie=yes",
-                "=mac-cookie-timeout=3d"})
+                "=mac-cookie-timeout=30d"})
             if (!addArgs.contains(need)) throw new AssertionError("add args missing "+need);
         for (String bad : new String[]{"limit-bytes","limit-uptime","=price=","=comment="})
             if (addArgs.contains(bad)) throw new AssertionError("add args must not contain "+bad);
@@ -179,7 +179,7 @@ public class UnitTest {
         String set3 = String.join(" ",
                 PlanLogic.profileSetArgs("*3","2M/10M",5000,1,true));
         for (String need : new String[]{"=shared-users=1","=add-mac-cookie=yes",
-                "=mac-cookie-timeout=3d"})
+                "=mac-cookie-timeout=30d"})
             if (!set3.contains(need)) throw new AssertionError("v3 set missing "+need);
         System.out.println("v3.0 plan logic OK");
         // ---- v3.2 portal themes + delete helpers ----

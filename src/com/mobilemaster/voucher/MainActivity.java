@@ -6406,13 +6406,34 @@ public class MainActivity extends Activity {
                 query(client, "/ip/hotspot/user/profile/print")) {
             String cur = prof.getOrDefault("on-login", "");
             String merged = ValidityLogic.mergeScript(cur);
-            if (!merged.equals(cur))
+            // Auto re-login until expiry (owner 2026-12-22): MAC
+            // cookie for 30 days so WiFi drops/reconnects never ask
+            // for the code again; EXP/data cap still cut on time.
+            boolean cookieFix = !"yes".equals(
+                    prof.getOrDefault("add-mac-cookie", ""))
+                    || !"30d".equals(
+                            prof.getOrDefault("mac-cookie-timeout", ""));
+            if (!merged.equals(cur) || cookieFix)
                 runStage(tr("profile on-login script တင် (")
                         + prof.getOrDefault("name", "?") + ")",
                         () -> client.command(
                                 "/ip/hotspot/user/profile/set",
                                 "=.id=" + prof.get(".id"),
-                                "=on-login=" + merged));
+                                "=on-login=" + merged,
+                                "=add-mac-cookie=yes",
+                                "=mac-cookie-timeout=30d"));
+        }
+        // Every hotspot server profile must accept cookie login,
+        // or the MAC cookie above can never auto-login.
+        for (Map<String, String> sp2 :
+                query(client, "/ip/hotspot/profile/print")) {
+            String loginBy = sp2.getOrDefault("login-by", "");
+            if (!loginBy.contains("cookie"))
+                runStage(tr("cookie login ဖွင့် (")
+                        + sp2.getOrDefault("name", "?") + ")",
+                        () -> client.command("/ip/hotspot/profile/set",
+                                "=.id=" + sp2.get(".id"),
+                                "=login-by=cookie,http-chap,http-pap"));
         }
         // Remove + re-add (v6.4): a pre-existing mmv2-check with a
         // future start-date or restricted policy would otherwise
