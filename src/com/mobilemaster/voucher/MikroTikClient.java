@@ -100,6 +100,77 @@ public class MikroTikClient {
         }
     }
 
+    /** TLS (api-ssl 8729) with certificate pinning. pinnedSha256
+     *  empty = trust on first use, fingerprint returned via out[0]. */
+    public void connectTls(String host, String username, String password,
+                           SocketFactory factory, int connectTimeoutMs,
+                           String pinnedSha256, String[] fingerprintOut)
+            throws IOException, MikroTikException {
+        final String[] seen = {""};
+        try {
+            javax.net.ssl.TrustManager[] tm = {
+                new javax.net.ssl.X509TrustManager() {
+                    public void checkClientTrusted(
+                            java.security.cert.X509Certificate[] c,
+                            String a) { }
+                    public void checkServerTrusted(
+                            java.security.cert.X509Certificate[] c,
+                            String a)
+                            throws java.security.cert.CertificateException {
+                        try {
+                            byte[] d = MessageDigest.getInstance("SHA-256")
+                                    .digest(c[0].getEncoded());
+                            StringBuilder sb = new StringBuilder();
+                            for (byte b : d)
+                                sb.append(String.format("%02x", b));
+                            seen[0] = sb.toString();
+                        } catch (Exception e) {
+                            throw new java.security.cert
+                                    .CertificateException(e);
+                        }
+                        if (pinnedSha256 != null
+                                && !pinnedSha256.isEmpty()
+                                && !pinnedSha256.equals(seen[0]))
+                            throw new java.security.cert
+                                    .CertificateException(
+                                            "Router certificate changed");
+                    }
+                    public java.security.cert.X509Certificate[]
+                            getAcceptedIssuers() {
+                        return new java.security.cert
+                                .X509Certificate[0];
+                    }
+                }};
+            javax.net.ssl.SSLContext ctx =
+                    javax.net.ssl.SSLContext.getInstance("TLS");
+            ctx.init(null, tm, null);
+            Socket plain = factory != null ? factory.createSocket()
+                    : new Socket();
+            plain.connect(new InetSocketAddress(host, 8729),
+                    connectTimeoutMs);
+            socket = ctx.getSocketFactory().createSocket(plain, host,
+                    8729, true);
+            socket.setSoTimeout(10000);
+            ((javax.net.ssl.SSLSocket) socket).startHandshake();
+            if (fingerprintOut != null && fingerprintOut.length > 0)
+                fingerprintOut[0] = seen[0];
+            in = socket.getInputStream();
+            out = socket.getOutputStream();
+            Reply reply = commandRaw("/login",
+                    "=name=" + username, "=password=" + password);
+            String challenge = reply.doneAttrs.get("ret");
+            if (challenge != null && !challenge.isEmpty())
+                commandRaw("/login", "=name=" + username,
+                        "=response=" + loginResponse(password, challenge));
+        } catch (IOException | MikroTikException e) {
+            close();
+            throw e;
+        } catch (Exception e) {
+            close();
+            throw new IOException("TLS: " + e.getMessage(), e);
+        }
+    }
+
     public void close() {
         try { if (socket != null) socket.close(); } catch (IOException ignored) {}
         socket = null;

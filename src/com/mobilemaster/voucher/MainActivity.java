@@ -1348,6 +1348,8 @@ public class MainActivity extends Activity {
         menuRow(menuCard, "▤", TEAL, "Router Identity", v -> identityDialog());
         menuRow(menuCard, "⚙", SLATE, tr("Router ဆက်တင်များ"),
                 v -> routerSettingsDialog());
+        menuRow(menuCard, "🔐", TEAL, "API-SSL (8729)",
+                v -> apiSslDialog());
         menuRow(menuCard, "⚖", Color.rgb(139, 92, 246), "Load Balance",
                 v -> loadBalanceDialog());
         menuRow(menuCard, "⏳", BLUE, tr("Code ၁ခု · Device ၁လုံး + သက်တမ်း"),
@@ -2116,6 +2118,14 @@ public class MainActivity extends Activity {
     private MikroTikClient connectRouter(String ip,String user,String pass) throws Exception {
         MikroTikClient c=new MikroTikClient();
         SocketFactory f=wifiFactory();
+        if (prefs().getBoolean("api_ssl", false)) {
+            String[] fp = {""};
+            c.connectTls(ip, user, pass, f, 5000,
+                    prefs().getString("cert_pin", ""), fp);
+            if (!fp[0].isEmpty())
+                prefs().edit().putString("cert_pin", fp[0]).apply();
+            return c;
+        }
         if(f==null){ c.connect(ip,8728,user,pass,null,4000); return c; }
         try{ c.connect(ip,8728,user,pass,f,4000); return c; }
         catch(MikroTikClient.MikroTikException e){ throw e; }
@@ -6356,6 +6366,28 @@ public class MainActivity extends Activity {
         } finally {
             client.close();
         }
+    }
+
+    private void apiSslDialog() {
+        boolean on = prefs().getBoolean("api_ssl", false);
+        dlg().setTitle("🔐 API-SSL (8729)")
+                .setMessage(tr("Router password ကို encrypted ဖြင့် ပို့ရန် "
+                        + "api-ssl သုံးမယ်။ Router မှာ certificate နဲ့ "
+                        + "api-ssl service အရင် ဖွင့်ထားရပါမယ်။\n\n")
+                        + tr("အခု အခြေအနေ: ") + (on ? "ON" : "OFF"))
+                .setPositiveButton(on ? tr("ပိတ်မယ်") : tr("ဖွင့်မယ်"),
+                        (d, w) -> {
+                            prefs().edit().putBoolean("api_ssl", !on)
+                                    .apply();
+                            toast("API-SSL " + (!on ? "ON" : "OFF"));
+                        })
+                .setNeutralButton(tr("Certificate အသစ် မှတ်မယ်"),
+                        (d, w) -> {
+                            prefs().edit().remove("cert_pin").apply();
+                            toast(tr("နောက်တစ်ခါ ချိတ်ရင် certificate "
+                                    + "အသစ် မှတ်ပါမယ်"));
+                        })
+                .setNegativeButton(tr("မလုပ်တော့"), null).show();
     }
 
     private void updateStarlinkCard() {
