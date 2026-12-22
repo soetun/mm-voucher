@@ -944,7 +944,19 @@ public class MainActivity extends Activity {
             }
             public void afterTextChanged(Editable e) { }
         });
-        pages[2].addView(voucherSearch);
+        LinearLayout searchRow = new LinearLayout(this);
+        searchRow.setOrientation(LinearLayout.HORIZONTAL);
+        searchRow.setGravity(Gravity.CENTER_VERTICAL);
+        voucherSearch.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        searchRow.addView(voucherSearch);
+        Button clearSearch = outlineButton("✕", RED);
+        clearSearch.setLayoutParams(new LinearLayout.LayoutParams(
+                dp(46), dp(46)));
+        clearSearch.setOnClickListener(v -> voucherSearch.setText(""));
+        searchRow.addView(gap());
+        searchRow.addView(clearSearch);
+        pages[2].addView(searchRow);
         pages[2].addView(spacer(6));
         // Status chips, horizontally scrollable like the screenshot.
         HorizontalScrollView chipScroll = new HorizontalScrollView(this);
@@ -4849,9 +4861,15 @@ public class MainActivity extends Activity {
                     + (filtered.size() - shown) + tr(" ခု ကျန်)"));
         }
         if (shown == 0) {
+            String q = voucherSearch == null ? ""
+                    : voucherSearch.getText().toString().trim();
             TextView empty = note(total == 0
                     ? tr("ဘောက်ချာ မရှိသေးပါ။ အောက်က + ထုတ်မယ် နှိပ်ပါ။")
-                    : tr("ဒီအမျိုးအစားထဲမှာ ဘောက်ချာ မရှိပါ။"));
+                    : !q.isEmpty()
+                        ? "\"" + q + "\" " + tr("မတွေ့ပါ။ Search ရှင်းရန် ✕ နှိပ်ပါ။")
+                        : tr("ဒီအမျိုးအစားထဲမှာ ဘောက်ချာ မရှိပါ။"));
+            if (!q.isEmpty())
+                empty.setOnClickListener(v -> voucherSearch.setText(""));
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(dp(12), dp(20), dp(12), dp(20));
             voucherList.addView(empty);
