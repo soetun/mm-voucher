@@ -349,8 +349,8 @@ public class UnitTest {
                     "Download", "$(bytes-out-nice)",
                     "Upload", "$(bytes-in-nice)",
                     "$(if remain-bytes-total)", "ကျန် Data",
-                    "$(remain-bytes-total)", "$(if ip)", "$(ip)",
-                    "$(if mac)", "$(mac)", "$(link-logout)", "$(link-orig)",
+                    "$(remain-bytes-total)", "Data ကုန်တော့မယ်",
+                    "အချိန် ကုန်တော့မယ်", "$(link-logout)", "$(link-orig)",
                     "Logout လုပ်မယ်"})
                 if (!status.contains(need))
                     throw new AssertionError("theme "+i+" status missing "+need);
