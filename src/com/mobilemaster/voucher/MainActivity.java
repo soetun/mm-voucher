@@ -5271,20 +5271,28 @@ public class MainActivity extends Activity {
                         withClient(tr("ဘောက်ချာ ") + rows.size()
                                 + tr(" ခု ဖျက်နေပါတယ်"), client -> {
                             int done = 0, failed = 0;
+                            String firstError = "";
                             for (Map<String, String> r : rows) {
                                 try {
                                     removeVoucherOnRouter(client, r);
                                     forgetPrinted(r.get("name"));
                                     done++;
-                                } catch (Exception e) { failed++; }
+                                } catch (Exception e) {
+                                    failed++;
+                                    if (firstError.isEmpty())
+                                        firstError = String.valueOf(
+                                                e.getMessage());
+                                }
                             }
+                            final String fError = firstError;
                             selectedCodes.clear();
                             fetchVouchersQuiet(client);
                             final int fDone = done, fFailed = failed;
                             ui.post(() -> infoDialog(tr("✅ ဖျက်ပြီးပါပြီ"),
                                     tr("ဘောက်ချာ ") + fDone + tr(" ခု ဖျက်ပြီးပါပြီ။")
                                             + (fFailed > 0 ? "\n" + fFailed
-                                                + tr(" ခု ဖျက်မရပါ။") : "")));
+                                                + tr(" ခု ဖျက်မရပါ။\n")
+                                                + fError : "")));
                         }))
                 .setNegativeButton(tr("မဖျက်တော့ပါ"), null).show();
     }
@@ -5354,9 +5362,15 @@ public class MainActivity extends Activity {
         // deletions, so a stale list could delete another customer.
         List<Map<String, String>> rows = query(client,
                 "/ip/hotspot/user/print", "?name=" + name);
-        if (rows.isEmpty()) return;
+        if (rows.isEmpty())
+            throw new Exception(tr("Router မှာ ဒီ code မတွေ့ပါ: ") + name);
         String id = rows.get(0).get(".id");
         client.command("/ip/hotspot/user/remove", "=.id=" + id);
+        // Verify: never report deleted while the code still exists.
+        if (!query(client, "/ip/hotspot/user/print",
+                "?name=" + name).isEmpty())
+            throw new Exception(tr("ဖျက်မရပါ၊ code ကျန်နေသေးတယ်: ")
+                    + name);
         // Deleted codes must not stay printable/shareable.
         lastCodes.remove(name);
         lastCreated.removeIf(pair -> pair[0].equals(name));
