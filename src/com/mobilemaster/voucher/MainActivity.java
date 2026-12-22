@@ -4822,7 +4822,38 @@ public class MainActivity extends Activity {
                 allVouchers.add(r);
             }
         }
+        healMissingProfiles(client, rows);
         ui.post(this::renderVouchers);
+    }
+
+    /** A deleted plan profile makes every voucher on it fail login
+     *  with "unknown user profile". Recreate missing profiles for
+     *  known plans; warn about orphan vouchers with no plan. */
+    private void healMissingProfiles(MikroTikClient client,
+            List<Map<String, String>> rows) {
+        try {
+            java.util.Set<String> have = new HashSet<>();
+            for (Map<String, String> p : query(client,
+                    "/ip/hotspot/user/profile/print",
+                    "=.proplist=name"))
+                have.add(p.getOrDefault("name", ""));
+            for (Pkg pkg : new ArrayList<>(packages))
+                if (!have.contains(pkg.profile)) {
+                    ensureProfile(client, pkg);
+                    log(tr("⚠ ပျောက်နေတဲ့ profile ပြန်ဆောက်ပြီးပြီ: ")
+                            + pkg.profile);
+                }
+            int orphan = 0;
+            for (Map<String, String> r : rows) {
+                String prof = r.getOrDefault("profile", "");
+                if (!prof.isEmpty() && !have.contains(prof)
+                        && planForProfile(prof) == null) orphan++;
+            }
+            if (orphan > 0)
+                log(tr("⚠ Plan မရှိတဲ့ ဘောက်ချာ ") + orphan
+                        + tr(" ခု ရှိတယ် — အဲဒီ plan ကို ပြန်ဆောက်မှ "
+                                + "code တွေ ဝင်လို့ရမယ်။"));
+        } catch (Exception ignored) { }
     }
 
     private Pkg planForProfile(String profile) {
