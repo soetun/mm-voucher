@@ -1030,6 +1030,27 @@ public class UnitTest {
         if (!restored.toCsv().startsWith("id,router_id,code,plan,customer,price"))
             throw new AssertionError("ledger csv header");
         System.out.println("production sales ledger OK");
+        // Starlink saver tiers: pace 1.0 full, 1.9/5TB at 8/31 days
+        // (used .38, elapsed .258, pace 1.47) -> 50%.
+        if (StarlinkLogic.factorPct(0.2, 0.25) != 100
+                || StarlinkLogic.factorPct(0.38, 0.258) != 50
+                || StarlinkLogic.factorPct(0.99, 0.5) != 15
+                || StarlinkLogic.factorPct(0.1, 0.0) != 100)
+            throw new AssertionError("starlink factor");
+        if (!"2500k/2500k".equals(StarlinkLogic.scaledRate(5, 50))
+                || !"256k/256k".equals(StarlinkLogic.scaledRate(1, 15)))
+            throw new AssertionError("starlink scaled rate");
+        String sc = StarlinkLogic.script(5000000000000L, 1797000000L,
+                1799700000L, java.util.Collections.singletonList(
+                        new String[]{"30-day", "5000"}));
+        if (!sc.contains("mm-starlink") || !sc.contains("30-day")
+                || !sc.contains("pacePm") || !sc.contains("ether1"))
+            throw new AssertionError("starlink script");
+        if (StarlinkLogic.totalFromComment(
+                "MMSTAR total=12345 last=999 cycle=111") != 12345
+                || StarlinkLogic.totalFromComment("x") != -1)
+            throw new AssertionError("starlink comment");
+        System.out.println("starlink saver OK");
         System.out.println("UNIT TESTS PASS");
     }
 }

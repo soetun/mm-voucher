@@ -3665,6 +3665,8 @@ public class MainActivity extends Activity {
                     up = fmtBytes(parseLong(rows.get(0).get("tx-byte")));
                     trackStarlink(parseLong(rows.get(0).get("rx-byte"))
                             + parseLong(rows.get(0).get("tx-byte")));
+                    try { ensureStarlinkSystem(client); }
+                    catch (Exception ignored) { }
                 }
             } catch (Exception ignored) { }
             try { trackPoints(client); } catch (Exception ignored) { }
@@ -6231,8 +6233,18 @@ public class MainActivity extends Activity {
         long left = Math.max(1, (next.getTimeInMillis() - System.currentTimeMillis())
                 / 86400000L);
         double perDay = Math.max(0, cap - used) * 1000 / left;
+        java.util.Calendar cycStart = cycleStart(sp.getInt("day", 13));
+        double elapsed = (double) (System.currentTimeMillis()
+                - cycStart.getTimeInMillis())
+                / Math.max(1L, next.getTimeInMillis()
+                        - cycStart.getTimeInMillis());
+        int factor = sp.getBoolean("saver", true)
+                ? StarlinkLogic.factorPct(cap > 0 ? used / cap : 0, elapsed)
+                : 100;
         starText.setText(String.format(Locale.US,
-                tr("Starlink %.2f / %.1f TB (%.0f%%)  •  တနေ့ %.0f GB  •  %d ရက်ကျန်"),
+                tr("Starlink %.2f / %.1f TB (%.0f%%)  •  တနေ့ %.0f GB  •  %d ရက်ကျန်")
+                        + (factor < 100
+                            ? tr("  •  Saver ") + factor + "%" : ""),
                 used, cap, used * 100 / cap, perDay, left));
         starBar.setProgress((int) Math.min(1000, used * 1000 / cap));
     }
@@ -6261,6 +6273,11 @@ public class MainActivity extends Activity {
                         | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         box.addView(label(tr("အခု သုံးပြီး (GB) — Starlink app နဲ့ တိုက်ထည့်ပါ")));
         box.addView(usedF);
+        CheckBox saverCheck = new CheckBox(this);
+        saverCheck.setText(tr("Data Saver — လမကုန်ခင် cap မကျော်အောင် speed auto ချိန်မယ်"));
+        saverCheck.setTextColor(TEXT);
+        saverCheck.setChecked(sp.getBoolean("saver", true));
+        box.addView(saverCheck);
         dlg().setTitle("Starlink").setView(box)
                 .setPositiveButton(tr("သိမ်းမယ်"), (d, w) -> {
                     int day = (int) Math.max(1, Math.min(28,
@@ -6279,10 +6296,91 @@ public class MainActivity extends Activity {
                             .putInt("day", day).putFloat("capTb", cap)
                             .putString("cycle", cycle);
                     if (usedGb >= 0) ed.putLong("total", usedGb);
+                    ed.putBoolean("saver", saverCheck.isChecked());
                     ed.apply();
                     updateStarlinkCard();
+                    // Reinstall on router with the new settings;
+                    // remove first so a calibrated total wins.
+                    withClient(tr("Starlink Data Saver တင်နေပါတယ်"), client -> {
+                        for (Map<String, String> sch : query(client,
+                                "/system/scheduler/print",
+                                "?name=" + StarlinkLogic.SCHEDULER))
+                            client.command("/system/scheduler/remove",
+                                    "=.id=" + sch.get(".id"));
+                        if (saverCheck.isChecked())
+                            ensureStarlinkSystem(client);
+                        ui.post(() -> toast(tr(
+                                "✅ Starlink Data Saver အဆင်သင့်ပါ")));
+                    });
                 })
                 .setNegativeButton(tr("မလုပ်တော့"), null).show();
+    }
+
+
+    /**
+     * Install/refresh the router-side Starlink counter + data saver.
+     * The scheduler counts ether1 every minute on the router and
+     * scales plan profile speeds by pace vs the monthly cap.
+     */
+    private void ensureStarlinkSystem(MikroTikClient client) throws Exception {
+        SharedPreferences sp = getSharedPreferences("starlink", MODE_PRIVATE);
+        if (!sp.getBoolean("saver", true)) return;
+        int day = sp.getInt("day", 13);
+        java.util.Calendar start = cycleStart(day);
+        java.util.Calendar end = (java.util.Calendar) start.clone();
+        end.add(java.util.Calendar.MONTH, 1);
+        long tz = java.util.TimeZone.getDefault()
+                .getOffset(System.currentTimeMillis()) / 1000L;
+        long startWall = start.getTimeInMillis() / 1000L + tz;
+        long endWall = end.getTimeInMillis() / 1000L + tz;
+        long capBytes = (long) (sp.getFloat("capTb", 5f) * 1e12);
+        List<String[]> profiles = new ArrayList<>();
+        java.util.Set<String> seen = new HashSet<>();
+        for (Pkg pkg : packages) {
+            double mbps = PlanLogic.downloadFromRate(pkg.rate);
+            if (mbps <= 0 || !seen.add(pkg.profile)) continue;
+            profiles.add(new String[]{pkg.profile,
+                    String.valueOf(Math.round(mbps * 1000))});
+        }
+        String script = StarlinkLogic.script(capBytes, startWall, endWall,
+                profiles);
+        List<Map<String, String>> rows = query(client,
+                "/system/scheduler/print",
+                "?name=" + StarlinkLogic.SCHEDULER);
+        long total = sp.getLong("total", 0);
+        long last = sp.getLong("last", -1);
+        if (!rows.isEmpty()) {
+            String comment = rows.get(0).getOrDefault("comment", "");
+            long routerTotal = StarlinkLogic.totalFromComment(comment);
+            long routerCycle = StarlinkLogic.valueFromComment(comment,
+                    "cycle=");
+            if (routerTotal >= 0 && routerCycle == startWall) {
+                // Router counted while app was closed: trust the
+                // larger total, sync it back into the app meter.
+                total = Math.max(total, routerTotal);
+                long routerLast = StarlinkLogic.valueFromComment(comment,
+                        "last=");
+                if (routerLast >= 0) last = routerLast;
+                sp.edit().putLong("total", total).putLong("last", last)
+                        .apply();
+            }
+            client.command("/system/scheduler/set",
+                    "=.id=" + rows.get(0).get(".id"),
+                    "=interval=1m",
+                    "=on-event=" + script,
+                    "=comment=" + StarlinkLogic.comment(total, last,
+                            startWall),
+                    "=disabled=no");
+        } else {
+            client.command("/system/scheduler/add",
+                    "=name=" + StarlinkLogic.SCHEDULER,
+                    "=interval=1m",
+                    "=on-event=" + script,
+                    "=comment=" + StarlinkLogic.comment(total, last,
+                            startWall),
+                    "=disabled=no");
+        }
+        runOnUiThread(this::updateStarlinkCard);
     }
 
     // ---- MMV2: 1 code = 1 device + validity from first login ----

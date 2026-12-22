@@ -846,6 +846,9 @@ final class Lang {
         put(" ခု ဖျက်မရပါ။", " could not be deleted.");
         put("ဘောက်ချာ မရှိ", "No voucher");
         put("မဝင်ရသေး", "Not logged in");
+        put("Data Saver — လမကုန်ခင် cap မကျော်အောင် speed auto ချိန်မယ်", "Data Saver — auto speed to stay under cap");
+        put("Starlink Data Saver တင်နေပါတယ်", "Installing Starlink Data Saver");
+        put("✅ Starlink Data Saver အဆင်သင့်ပါ", "✅ Starlink Data Saver ready");
         put("ပင်မ", "Home");
         put("ထည့်မယ်", "Add");
         put("ခဏစောင့်ပါ", "Please wait");
