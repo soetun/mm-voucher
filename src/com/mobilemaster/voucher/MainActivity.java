@@ -724,8 +724,7 @@ public class MainActivity extends Activity {
         LinearLayout starHead = row();
         starHead.setGravity(Gravity.CENTER_VERTICAL);
         starText = text("", 13, NAVY, true);
-        starText.setSingleLine(true);
-        starText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        starText.setSingleLine(false);
         starText.setLayoutParams(new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         starHead.addView(starText);
@@ -6355,7 +6354,7 @@ public class MainActivity extends Activity {
                 String state = st.state == 1 ? tr("✅ ချိတ်ဆက်ပြီး")
                         : st.state == 2 ? tr("🔍 Satellite ရှာနေတယ်")
                         : st.state == 3 ? tr("⏳ စတင်နေတယ်")
-                        : tr("အခြေအနေ ") + st.state;
+                        : tr("✅ ချိတ်ဆက်ထားတယ်");
                 String msg = state
                         + String.format(Locale.US,
                             "\n\n⬇ Download: %.1f Mbps\n⬆ Upload: %.1f Mbps"
