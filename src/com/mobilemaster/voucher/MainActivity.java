@@ -714,6 +714,12 @@ public class MainActivity extends Activity {
         dailyBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         dailyBtn.setLayoutParams(new LinearLayout.LayoutParams(dp(96), dp(38)));
         dailyBtn.setOnClickListener(v -> dailyDialog());
+        Button dishBtn = outlineButton("🛰 Dish", BLUE);
+        dishBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        dishBtn.setLayoutParams(new LinearLayout.LayoutParams(dp(84), dp(38)));
+        dishBtn.setOnClickListener(v -> dishStatusDialog());
+        starHead.addView(dishBtn);
+        starHead.addView(gap());
         starHead.addView(dailyBtn);
         starCard.addView(starHead);
         starBar = new android.widget.ProgressBar(this, null,
@@ -6246,6 +6252,69 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> toast(tr("⚠ Starlink data 80% ကျော်ပါပြီ")));
         }
         runOnUiThread(this::updateStarlinkCard);
+    }
+
+    /** Starlink dish status via local gRPC (192.168.100.1:9200). */
+    private void dishStatusDialog() {
+        toast(tr("🛰 Dish status ဖတ်နေပါတယ်..."));
+        new Thread(() -> {
+            try {
+                DishClient.Status st;
+                try {
+                    st = DishClient.fetch();
+                } catch (Exception first) {
+                    // Phone is behind MikroTik NAT: dish needs a
+                    // route via ether1 gateway, add it then retry.
+                    ensureDishRoute();
+                    st = DishClient.fetch();
+                }
+                String state = st.state == 1 ? tr("✅ ချိတ်ဆက်ပြီး")
+                        : st.state == 2 ? tr("🔍 Satellite ရှာနေတယ်")
+                        : st.state == 3 ? tr("⏳ စတင်နေတယ်")
+                        : tr("အခြေအနေ ") + st.state;
+                String msg = state
+                        + String.format(Locale.US,
+                            "\n\n⬇ Download: %.1f Mbps\n⬆ Upload: %.1f Mbps"
+                            + "\n📶 Ping: %.0f ms (drop %.1f%%)"
+                            + "\n🌳 အတားအဆီး: %.1f%%%s"
+                            + "\n⏱ Dish uptime: %d နာရီ",
+                            st.downBps / 1e6, st.upBps / 1e6,
+                            st.latencyMs, st.dropRate * 100,
+                            st.obstructed * 100,
+                            st.currentlyObstructed
+                                    ? tr(" (အခုပိတ်နေတယ်)") : "",
+                            st.uptimeS / 3600);
+                ui.post(() -> infoDialog("🛰 Starlink Dish", msg));
+            } catch (Exception e) {
+                ui.post(() -> infoDialog("🛰 Starlink Dish",
+                        tr("Dish ကို မရောက်ပါ။ Starlink WiFi/router ပေါ်မှာ "
+                        + "ရှိနေမှ ရပါမယ်။\n\n") + e.getMessage()));
+            }
+        }).start();
+    }
+
+    private void ensureDishRoute() throws Exception {
+        String ip = ipField.getText().toString().trim();
+        String user = userField.getText().toString().trim();
+        String pass = passField.getText().toString();
+        if (ip.isEmpty() || user.isEmpty() || pass.isEmpty())
+            throw new Exception("router login မရှိပါ");
+        MikroTikClient client = connectRouter(ip, user, pass);
+        try {
+            for (Map<String, String> r : query(client, "/ip/route/print",
+                    "?dst-address=192.168.100.1/32"))
+                if ("yes".equals(r.get("active"))) return;
+            String gw = "";
+            for (Map<String, String> d : query(client,
+                    "/ip/dhcp-client/print", "?interface=ether1"))
+                gw = d.getOrDefault("gateway", "");
+            client.command("/ip/route/add",
+                    "=dst-address=192.168.100.1/32",
+                    gw.isEmpty() ? "=gateway=ether1" : "=gateway=" + gw,
+                    "=comment=MobileMaster dish status");
+        } finally {
+            client.close();
+        }
     }
 
     private void updateStarlinkCard() {
