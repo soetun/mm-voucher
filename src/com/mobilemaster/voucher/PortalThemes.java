@@ -83,8 +83,8 @@ public final class PortalThemes {
                 + "border:1px solid rgba(248,113,113,.6);color:var(--err);"
                 + "border-radius:12px;padding:12px;margin-top:16px;font-size:15px}"
                 + ".info{margin-top:18px;text-align:left}"
-                + ".row{display:flex;justify-content:space-between;gap:14px;"
-                + "padding:11px 2px;border-bottom:1px solid var(--line);"
+                + ".row{display:flex;justify-content:space-between;gap:10px;"
+                + "padding:9px 2px;border-bottom:1px solid var(--line);"
                 + "font-size:15px}"
                 + ".row:last-child{border-bottom:0}"
                 + ".row span{color:var(--muted)}"
@@ -550,11 +550,10 @@ public final class PortalThemes {
         Theme t = THEMES[clampTheme(themeIdx)];
         // Compact head (login CSS + rows only) so status.html also
         // stays under the RouterOS 6.x ~4 KiB file limit (v6.4).
-        return "<!DOCTYPE html><html lang=\"my\"><head>"
-                + "<meta charset=\"utf-8\">"
+        return "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
                 + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
                 + "<meta http-equiv=\"refresh\" content=\"30\">"
-                + "<title>Code အချက်အလက် — " + esc(shopDisplay(shop)) + "</title>"
+                + "<title>" + esc(shopDisplay(shop)) + "</title>"
                 + "<style>" + t.loginCss
                 + ".online{display:inline-block;margin-top:12px;padding:5px 12px;"
                 + "border-radius:99px;background:var(--chip);color:var(--accent);"
