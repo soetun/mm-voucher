@@ -22,6 +22,9 @@ jobs:
             src/com/mobilemaster/voucher/ValidityLogic.java \
             src/com/mobilemaster/voucher/SalesLedger.java \
             src/com/mobilemaster/voucher/EscPosLogic.java \
+            src/com/mobilemaster/voucher/StarlinkLogic.java \
+            src/com/mobilemaster/voucher/DishClient.java \
+            src/com/mobilemaster/voucher/Lang.java \
             test/com/mobilemaster/voucher/UnitTest.java
           java -cp build/test-classes com.mobilemaster.voucher.UnitTest
       - name: Prepare SDK and keystore
@@ -32,10 +35,9 @@ jobs:
           mkdir -p tools
           ln -s "$JAVA_HOME" tools/jdk17
           ln -s "$ANDROID_HOME" tools/android-sdk
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
           if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
-            echo "KEYSTORE_BASE64 / KEYSTORE_PASSWORD secret မရှိပါ — build ရပ်လိုက်ပါတယ်။" >&2
-            echo "Missing KEYSTORE_BASE64 or KEYSTORE_PASSWORD secret; refusing to build with a new key." >&2
+            echo "Missing KEYSTORE_BASE64 or KEYSTORE_PASSWORD secret; refusing to build with a new key."
             exit 1
           fi
           echo "$KEYSTORE_BASE64" | base64 -d > debug.keystore
