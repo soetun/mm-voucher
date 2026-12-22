@@ -1,6 +1,6 @@
 #!/bin/bash
 # Manual Android build (no Gradle): javac + d8 + aapt2 + zipalign + apksigner.
-# JDK 17 and Android SDK (platforms/android-34, build-tools/34.0.0) are taken
+# JDK 17 and Android SDK (platforms/android-36, build-tools/36.0.0) are taken
 # from tools/jdk17 + tools/android-sdk when present, otherwise from
 # JAVA_HOME / ANDROID_HOME (or ANDROID_SDK_ROOT).
 set -euo pipefail
@@ -31,10 +31,10 @@ else
   echo "Android SDK မတွေ့ပါ / Android SDK not found: put it in tools/android-sdk or set ANDROID_HOME." >&2
   exit 1
 fi
-BT="$SDK/build-tools/34.0.0"
-ANDROID_JAR="$SDK/platforms/android-34/android.jar"
+BT="$SDK/build-tools/36.0.0"
+ANDROID_JAR="$SDK/platforms/android-36/android.jar"
 if [ ! -f "$ANDROID_JAR" ] || [ ! -x "$BT/aapt2" ]; then
-  echo "SDK မပြည့်စုံပါ / SDK incomplete: need platforms/android-34 and build-tools/34.0.0 under $SDK" >&2
+  echo "SDK မပြည့်စုံပါ / SDK incomplete: need platforms/android-36 and build-tools/36.0.0 under $SDK" >&2
   exit 1
 fi
 
@@ -78,6 +78,7 @@ javac -encoding UTF-8 -source 11 -target 11 -cp "$ANDROID_JAR" \
   src/com/mobilemaster/voucher/SalesLedger.java \
   src/com/mobilemaster/voucher/EscPosLogic.java \
   src/com/mobilemaster/voucher/Lang.java \
+  src/com/mobilemaster/voucher/StarlinkLogic.java \
   src/com/mobilemaster/voucher/MainActivity.java
 
 echo "== dex =="
@@ -92,7 +93,7 @@ echo "== link APK =="
 "$BT/aapt2" link -o "$OUT/app-unsigned.apk" \
   -I "$ANDROID_JAR" \
   --manifest AndroidManifest.xml \
-  --min-sdk-version 26 --target-sdk-version 34 \
+  --min-sdk-version 26 --target-sdk-version 36 \
   "$OUT/res-compiled/res.zip"
 
 echo "== add dex =="

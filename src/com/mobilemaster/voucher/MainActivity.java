@@ -1487,6 +1487,13 @@ public class MainActivity extends Activity {
         shell.addView(voucherActionBar);
         shell.addView(nav);
 
+        // API 35/36 edge-to-edge: pad for status/nav bars.
+        shell.setOnApplyWindowInsetsListener((v, insets) -> {
+            android.graphics.Insets bars = insets.getInsets(
+                    android.view.WindowInsets.Type.systemBars());
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            return insets;
+        });
         setContentView(shell);
         String lastCrash = prefs().getString("last_crash", "");
         if (lastCrash != null && !lastCrash.isEmpty() && logView != null) {
