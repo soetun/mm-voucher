@@ -520,6 +520,25 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        try {
+            buildUi(savedInstanceState);
+        } catch (Throwable e) {
+            // Never die silently on open: show the exact error so it
+            // can be photographed and fixed.
+            saveCrashLog("onCreate", e);
+            ScrollView sv = new ScrollView(this);
+            TextView tv = new TextView(this);
+            tv.setText("App ဖွင့်ရာမှာ error ဖြစ်ပါတယ်\n\n"
+                    + android.util.Log.getStackTraceString(e));
+            tv.setTextSize(13);
+            tv.setPadding(32, 32, 32, 32);
+            tv.setTextIsSelectable(true);
+            sv.addView(tv);
+            setContentView(sv);
+        }
+    }
+
+    private void buildUi(Bundle savedInstanceState) {
         installCrashHandler();
         bindWifiNetwork();
         applyPalette();
