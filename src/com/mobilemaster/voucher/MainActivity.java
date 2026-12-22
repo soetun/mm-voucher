@@ -6442,10 +6442,10 @@ public class MainActivity extends Activity {
                 ? StarlinkLogic.factorPct(cap > 0 ? used / cap : 0, elapsed)
                 : 100;
         starText.setText(String.format(Locale.US,
-                tr("Starlink %.2f / %.1f TB (%.0f%%)  •  တနေ့ %.0f GB  •  %d ရက်ကျန်")
-                        + (factor < 100
-                            ? tr("  •  Saver ") + factor + "%" : ""),
-                used, cap, used * 100 / cap, perDay, left));
+                tr("Starlink %.2f / %.1f TB (%.0f%%)  •  တနေ့ %.0f GB  •  %d ရက်ကျန်"),
+                used, cap, used * 100 / cap, perDay, left)
+                + (factor < 100
+                    ? tr("  •  Saver ") + factor + "%" : ""));
         starBar.setProgress((int) Math.min(1000, used * 1000 / cap));
     }
 
