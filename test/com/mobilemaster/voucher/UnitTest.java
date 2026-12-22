@@ -738,6 +738,20 @@ public class UnitTest {
                 || ValidityLogic.expiryEpoch(null) != 0
                 || ValidityLogic.expiryEpoch("MM 1 b EXP=abc") != 0)
             throw new AssertionError("expiryEpoch");
+        // Legacy backdating: comment date Dec 13 + 30d = Jan 12 wall.
+        long legacy = ValidityLogic.legacyExpiryWallEpoch(
+                "MM 50 2026-12-13", 0, 30L * 86400, 23400);
+        if (legacy != 1799712000L)
+            throw new AssertionError("legacyExpiry comment " + legacy);
+        // Meta creation ms wins over comment date; tz shift applied.
+        long legacyMeta = ValidityLogic.legacyExpiryWallEpoch(
+                "MM 50 2026-12-13", 1765584000000L, 86400, 23400);
+        if (legacyMeta != 1765584000L + 23400 + 86400)
+            throw new AssertionError("legacyExpiry meta " + legacyMeta);
+        if (ValidityLogic.legacyExpiryWallEpoch("MM 50", 0, 86400, 0) != 0
+                || ValidityLogic.legacyExpiryWallEpoch(
+                        "MM 50 2026-12-13", 0, 0, 0) != 0)
+            throw new AssertionError("legacyExpiry zero");
         if (ValidityLogic.expiryWallText(expComment).isEmpty()
                 || !ValidityLogic.expiryWallText(valComment).isEmpty())
             throw new AssertionError("expiryWallText");

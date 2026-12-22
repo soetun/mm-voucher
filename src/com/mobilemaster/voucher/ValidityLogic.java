@@ -359,6 +359,37 @@ public final class ValidityLogic {
     }
 
     /**
+     * Wall-clock EXP epoch for a pre-MMV2 code the owner chose to
+     * backdate: creation time + validity. Creation comes from the
+     * phone's local meta (real epoch ms, shifted by the local UTC
+     * offset into the router wall-clock-as-UTC convention) or, when
+     * meta is missing, the "MM price yyyy-MM-dd" comment date at
+     * local midnight. Returns 0 when neither is known.
+     */
+    public static long legacyExpiryWallEpoch(String comment,
+            long createdMs, long limitSec, long tzOffsetSec) {
+        if (limitSec <= 0) return 0;
+        if (createdMs > 0)
+            return createdMs / 1000L + tzOffsetSec + limitSec;
+        if (comment != null) {
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("(\\d{4})-(\\d{2})-(\\d{2})")
+                    .matcher(comment);
+            if (m.find()) {
+                try {
+                    SimpleDateFormat fmt = new SimpleDateFormat(
+                            "yyyy-MM-dd", Locale.US);
+                    fmt.setTimeZone(TimeZone.getTimeZone("UTC"));
+                    fmt.setLenient(false);
+                    long day = fmt.parse(m.group(0)).getTime() / 1000L;
+                    return day + limitSec;
+                } catch (Exception ignored) { }
+            }
+        }
+        return 0;
+    }
+
+    /**
      * Expiry as router wall-clock text. EXP was computed from local
      * clock fields as if UTC, so format it back in UTC to show the
      * same wall time the router will act on.

@@ -1044,6 +1044,11 @@ public class MainActivity extends Activity {
         bulkCleanBtn.setOnClickListener(v -> bulkDeleteDialog());
         pages[2].addView(bulkCleanBtn);
         pages[2].addView(spacer(6));
+        Button legacyExpBtn = outlineButton(
+                tr("⏳  Code အဟောင်းတွေကို ကုန်ဆုံးရက် ထည့်မယ်"), AMBER);
+        legacyExpBtn.setOnClickListener(v -> legacyExpiryDialog());
+        pages[2].addView(legacyExpBtn);
+        pages[2].addView(spacer(6));
         voucherList = new LinearLayout(this);
         voucherList.setOrientation(LinearLayout.VERTICAL);
         pages[2].addView(voucherList);
@@ -4966,6 +4971,87 @@ public class MainActivity extends Activity {
                     }
                 })
                 .show();
+    }
+
+    /**
+     * Backdate pre-MMV2 used codes (owner decision 2026-12-22):
+     * stamp MMV2 VAL + EXP = creation + validity so the checker
+     * ends them on calendar time. Unused stock is untouched (its
+     * validity starts at first login); already-marked codes keep
+     * their first-login EXP.
+     */
+    private void legacyExpiryDialog() {
+        dlg().setTitle(tr("Code အဟောင်း ကုန်ဆုံးရက် ထည့်မလား?"))
+                .setMessage(tr("သုံးပြီးသား code အဟောင်းတွေမှာ ")
+                        + tr("ထုတ်တဲ့ရက် + သက်တမ်း နဲ့ ကုန်ဆုံးရက် ")
+                        + tr("ထည့်ပေးပါမယ်။\n\n")
+                        + tr("ဥပမာ — Dec 13 ထုတ် 30 ရက် code က ")
+                        + tr("Jan 12 မှာ ပိတ်သွားပါမယ်။\n")
+                        + tr("မသုံးရသေး code တွေကို မထိပါ။"))
+                .setPositiveButton(tr("ထည့်မယ်"), (d, w) ->
+                        withClient(tr("ကုန်ဆုံးရက် ထည့်နေပါတယ်"), client -> {
+                            ensureValiditySystem(client);
+                            List<Map<String, String>> rows = query(client,
+                                    "/ip/hotspot/user/print",
+                                    "=.proplist=.id,name,uptime,"
+                                            + "limit-uptime,bytes-in,"
+                                            + "bytes-out,disabled,comment");
+                            Map<String, String[]> meta = voucherMeta();
+                            long tz = java.util.TimeZone.getDefault()
+                                    .getOffset(System.currentTimeMillis())
+                                    / 1000L;
+                            int stamped = 0, noDate = 0, failed = 0;
+                            for (Map<String, String> r : rows) {
+                                String name = r.getOrDefault("name", "");
+                                String comment = r.getOrDefault(
+                                        "comment", "");
+                                if (name.isEmpty()
+                                        || name.equals("default-trial")
+                                        || ValidityLogic.isMarked(comment)
+                                        || "yes".equals(r.getOrDefault(
+                                                "disabled", "no")))
+                                    continue;
+                                long limit = VoucherLogic.durationSeconds(
+                                        r.getOrDefault("limit-uptime", ""));
+                                boolean used = VoucherLogic.durationSeconds(
+                                        r.getOrDefault("uptime", "")) > 0
+                                        || VoucherLogic.parseLong(
+                                                r.get("bytes-in"))
+                                        + VoucherLogic.parseLong(
+                                                r.get("bytes-out")) > 0;
+                                if (!used || limit <= 0) continue;
+                                String[] m = meta.get(name);
+                                long createdMs = m == null ? 0
+                                        : VoucherLogic.parseLong(m[0]);
+                                long exp = ValidityLogic
+                                        .legacyExpiryWallEpoch(comment,
+                                                createdMs, limit, tz);
+                                if (exp <= 0) { noDate++; continue; }
+                                try {
+                                    client.command("/ip/hotspot/user/set",
+                                            "=.id=" + r.get(".id"),
+                                            "=comment=" + comment
+                                                    + " " + ValidityLogic.MARKER
+                                                    + limit + " EXP=" + exp);
+                                    stamped++;
+                                } catch (Exception e) { failed++; }
+                            }
+                            fetchVouchersQuiet(client);
+                            final int fStamped = stamped, fNoDate = noDate,
+                                    fFailed = failed;
+                            ui.post(() -> infoDialog(tr("✅ ထည့်ပြီးပါပြီ"),
+                                    tr("ကုန်ဆုံးရက် ထည့်ပြီး code ")
+                                            + fStamped + tr(" ခု\n")
+                                            + (fNoDate > 0
+                                                ? tr("ထုတ်တဲ့ရက် မသိလို့ ကျော်ခဲ့တာ ")
+                                                    + fNoDate + tr(" ခု\n")
+                                                : "")
+                                            + (fFailed > 0
+                                                ? tr("ထည့်မရတာ ") + fFailed
+                                                    + tr(" ခု")
+                                                : "")));
+                        }))
+                .setNegativeButton(tr("မလုပ်တော့ပါ"), null).show();
     }
 
     /** Clear MAC binding only; validity EXP in comment is kept. */
