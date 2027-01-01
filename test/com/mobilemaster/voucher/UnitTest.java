@@ -1505,6 +1505,54 @@ public class UnitTest {
             }
         }
         System.out.println("v7.7 unsold filter OK");
+        // v7.8 multi-card entry: parse + match.
+        java.util.List<String> typed78 = ResyncLogic.parseCardCodes(
+                "111111, 222222\n\u1043\u1043\u1043\u1043\u1043\u1043"
+                        + " 111111;abc123\t999999");
+        if (!typed78.equals(java.util.Arrays.asList(
+                "111111", "222222", "333333", "abc123", "999999")))
+            throw new AssertionError("v7.8 parse " + typed78);
+        if (!ResyncLogic.parseCardCodes("").isEmpty()
+                || !ResyncLogic.parseCardCodes(null).isEmpty()
+                || !ResyncLogic.parseCardCodes(" , ;\n").isEmpty())
+            throw new AssertionError("v7.8 parse empty");
+        ResyncLogic.LocalCode cardA = new ResyncLogic.LocalCode();
+        cardA.code = "111111"; cardA.profile = "2000";
+        cardA.limit = "2d";
+        ResyncLogic.LocalCode cardB = new ResyncLogic.LocalCode();
+        cardB.code = "ABC123";
+        ResyncLogic.CardMatch match78 = ResyncLogic.matchCardCodes(
+                typed78, java.util.Arrays.asList(cardA, cardB),
+                new java.util.HashSet<>(
+                        java.util.Arrays.asList("222222")));
+        if (match78.found.size() != 2
+                || !"111111".equals(match78.found.get(0).code)
+                || !"ABC123".equals(match78.found.get(1).code)
+                || !match78.onRouter.equals(
+                        java.util.Arrays.asList("222222"))
+                || !match78.notFound.equals(
+                        java.util.Arrays.asList("333333", "999999")))
+            throw new AssertionError("v7.8 match");
+        String[] en78 = {
+            "card က code တွေ ထည့်မယ်",
+            "လက်ထဲက မရောင်းရသေး card ပေါ်က code တွေကို တစ်ကြောင်းတစ်ခု ရိုက်ထည့်ပါ။",
+            "code တွေ ရိုက်ထည့်ပါ", "စစ်မယ်",
+            "card က code တွေ အရင် ရိုက်ထည့်ပါ။",
+            "card code တွေ့တာ — ",
+            "တွေ့တဲ့ code တွေ အမှန်ခြစ်ထားပြီးသားပါ — ပလန် စစ်ပြီး ပို့လို့ ရပါပြီ။",
+            "Router မှာ ရှိပြီးသား — ", "မတွေ့တဲ့ code — ",
+            "မတွေ့တဲ့ code ကို မပို့ပါ — ရိုက်တာ မှန်မမှန် ပြန်စစ်ပါ။",
+        };
+        for (String sample : en78) {
+            String en = Lang.tr(sample, true);
+            for (int i = 0; i < en.length(); i++) {
+                char ech = en.charAt(i);
+                if (ech >= '\u1000' && ech <= '\u109F')
+                    throw new AssertionError(
+                            "v7.8 english leftover: " + en);
+            }
+        }
+        System.out.println("v7.8 card codes OK");
         System.out.println("UNIT TESTS PASS");
     }
 }

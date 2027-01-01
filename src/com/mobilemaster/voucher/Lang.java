@@ -70,6 +70,17 @@ final class Lang {
         put("code တစ်ခု ရှာပြီး ပို့မယ်", "Find one code and send it");
         put("code ရိုက်ထည့်ပါ", "Type the code");
         put("ရှာမယ်", "Search");
+        put("card က code တွေ ထည့်မယ်", "Enter codes from cards");
+        put("လက်ထဲက မရောင်းရသေး card ပေါ်က code တွေကို တစ်ကြောင်းတစ်ခု ရိုက်ထည့်ပါ။", "Type the codes from your unsold cards, one per line.");
+        put("code တွေ ရိုက်ထည့်ပါ", "Type the codes");
+        put("စစ်မယ်", "Check");
+        put("card က code တွေ အရင် ရိုက်ထည့်ပါ။", "Type the card codes first.");
+        put("card code တွေ့တာ — ", "Card codes found — ");
+        put("တွေ့တဲ့ code တွေ အမှန်ခြစ်ထားပြီးသားပါ — ပလန် စစ်ပြီး ပို့လို့ ရပါပြီ။", "Found codes are already ticked — check the plan and send.");
+        put("Router မှာ ရှိပြီးသား — ", "Already on router — ");
+        put(" ခု: ", ": ");
+        put("မတွေ့တဲ့ code — ", "Codes not found — ");
+        put("မတွေ့တဲ့ code ကို မပို့ပါ — ရိုက်တာ မှန်မမှန် ပြန်စစ်ပါ။", "Not-found codes are not sent — check the typing.");
         put("မကြာသေးတဲ့ code — ", "Recent codes — ");
         put("မကြာသေးတဲ့ code မရှိပါ။ code အဟောင်း ", "No recent codes. Old codes: ");
         put(" ခု ရှိပါတယ် — မပို့ပါ။ ပို့ချင်ရင် အပေါ်မှာ code ရှာပါ။", " — not sent. Search above to send one.");

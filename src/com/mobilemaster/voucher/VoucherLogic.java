@@ -867,6 +867,66 @@ final class ResyncLogic {
         return out;
     }
 
+    // Multi-card entry (v7.8). He holds unsold printed cards
+    // but every missing code has a sale record, so no filter can
+    // identify them — he types/pastes the codes off the cards.
+    /** Parse typed/pasted card codes: space, comma, semicolon
+     *  or newline separated; Burmese numerals accepted;
+     *  duplicates removed, order kept. */
+    public static List<String> parseCardCodes(String text) {
+        List<String> out = new ArrayList<>();
+        if (text == null) return out;
+        StringBuilder norm = new StringBuilder();
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c >= '\u1040' && c <= '\u1049')
+                c = (char) ('0' + (c - '\u1040'));
+            norm.append(c);
+        }
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (String tok : norm.toString().split("[\\s,;]+")) {
+            String code = tok.trim();
+            if (code.isEmpty()) continue;
+            if (seen.add(code.toLowerCase(java.util.Locale.US)))
+                out.add(code);
+        }
+        return out;
+    }
+
+    /** Result of matching card codes against missing/router. */
+    public static final class CardMatch {
+        public final List<LocalCode> found = new ArrayList<>();
+        public final List<String> notFound = new ArrayList<>();
+        public final List<String> onRouter = new ArrayList<>();
+    }
+
+    /** Match typed card codes: found = in missing list (all,
+     *  old included, canonical code/plan kept); onRouter =
+     *  already on gateway, never resent; notFound = no local
+     *  record, never guessed or sent. Case-insensitive. */
+    public static CardMatch matchCardCodes(List<String> typed,
+            List<LocalCode> missing, Set<String> routerNames) {
+        CardMatch m = new CardMatch();
+        Map<String, LocalCode> byLower = new HashMap<>();
+        if (missing != null)
+            for (LocalCode c : missing)
+                byLower.put(c.code.toLowerCase(java.util.Locale.US), c);
+        java.util.Set<String> routerLower = new java.util.HashSet<>();
+        if (routerNames != null)
+            for (String n : routerNames)
+                routerLower.add(n.toLowerCase(java.util.Locale.US));
+        if (typed != null) {
+            for (String code : typed) {
+                String key = code.toLowerCase(java.util.Locale.US);
+                LocalCode hit = byLower.get(key);
+                if (hit != null) m.found.add(hit);
+                else if (routerLower.contains(key)) m.onRouter.add(code);
+                else m.notFound.add(code);
+            }
+        }
+        return m;
+    }
+
     private static String csvCell(String s) {
         String v = s == null ? "" : s;
         if (v.contains(",") || v.contains("\"")

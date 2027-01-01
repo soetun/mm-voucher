@@ -5044,6 +5044,20 @@ public class MainActivity extends Activity {
      * sale ledger / batch). Only a code he typed in search
      * starts ticked, because he chose it deliberately.
      */
+    /** Short code list for a message (first 20, then count). */
+    private String joinCodes(List<String> codes) {
+        StringBuilder sb = new StringBuilder();
+        int shown = Math.min(codes.size(), 20);
+        for (int i = 0; i < shown; i++) {
+            if (i > 0) sb.append(", ");
+            sb.append(codes.get(i));
+        }
+        if (codes.size() > shown)
+            sb.append(tr(" … နောက်ထပ် "))
+                    .append(myNum(codes.size() - shown)).append(tr(" ခု"));
+        return sb.toString();
+    }
+
     private void showResyncDialog(
             List<ResyncLogic.LocalCode> missing,
             Map<String, String> ledgerPlan,
@@ -5101,6 +5115,28 @@ public class MainActivity extends Activity {
                 dp(96), dp(52)));
         searchRow.addView(searchBtn);
         box.addView(searchRow);
+        box.addView(spacer(12));
+
+        // v7.8: codes off physical unsold cards, many at once.
+        // Sale record cannot identify them (all 410 show sold),
+        // so he types/pastes the card codes and we match them.
+        box.addView(text(tr("card က code တွေ ထည့်မယ်"),
+                14, NAVY, true));
+        box.addView(spacer(2));
+        box.addView(text(tr("လက်ထဲက မရောင်းရသေး card ပေါ်က code "
+                + "တွေကို တစ်ကြောင်းတစ်ခု ရိုက်ထည့်ပါ။"),
+                12, MUTED, false));
+        box.addView(spacer(4));
+        EditText cardField = field("",
+                android.text.InputType.TYPE_CLASS_TEXT
+                        | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        cardField.setHint(tr("code တွေ ရိုက်ထည့်ပါ"));
+        cardField.setMinLines(3);
+        cardField.setGravity(Gravity.TOP);
+        box.addView(cardField);
+        box.addView(spacer(6));
+        Button cardBtn = outlineButton(tr("စစ်မယ်"), TEAL);
+        box.addView(cardBtn);
         box.addView(spacer(10));
 
         TextView count = text("", 19, NAVY, true);
@@ -5133,11 +5169,13 @@ public class MainActivity extends Activity {
             chip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             chip.setAllCaps(false);
             chip.setTypeface(Typeface.DEFAULT_BOLD);
-            chip.setPadding(dp(10), 0, dp(10), 0);
+            chip.setSingleLine(true);
+            chip.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            chip.setPadding(dp(6), dp(6), dp(6), dp(6));
             chip.setMinWidth(0);
             chip.setMinimumWidth(0);
             LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                    0, dp(44), 1f);
+                    0, dp(48), 1f);
             clp.setMargins(0, 0, i < 2 ? dp(8) : 0, 0);
             chip.setLayoutParams(clp);
             chip.setOnClickListener(v -> {
@@ -5157,9 +5195,15 @@ public class MainActivity extends Activity {
         selectRow.setOrientation(LinearLayout.HORIZONTAL);
         Button selectAllBtn = outlineButton(
                 tr("ဒီအဖွဲ့ အားလုံး ရွေးမယ်"), TEAL);
+        selectAllBtn.setSingleLine(true);
+        selectAllBtn.setEllipsize(
+                android.text.TextUtils.TruncateAt.END);
         selectAllBtn.setLayoutParams(new LinearLayout.LayoutParams(
                 0, dp(48), 1f));
         Button clearSelBtn = outlineButton(tr("ရွေးထားတာ ဖြုတ်မယ်"), MUTED);
+        clearSelBtn.setSingleLine(true);
+        clearSelBtn.setEllipsize(
+                android.text.TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams clearLp =
                 new LinearLayout.LayoutParams(0, dp(48), 1f);
         clearLp.setMargins(dp(8), 0, 0, 0);
@@ -5432,6 +5476,40 @@ public class MainActivity extends Activity {
             sub.setText(tr("ပလန် ရွေးပြီး အမှန်ခြစ်ထားရင် ပို့လို့ "
                     + "ရပါပြီ။"));
             render.accept(found);
+        });
+
+        cardBtn.setOnClickListener(v -> {
+            List<String> typed = ResyncLogic.parseCardCodes(
+                    cardField.getText().toString());
+            if (typed.isEmpty()) {
+                sub.setText(tr("card က code တွေ အရင် ရိုက်ထည့်ပါ။"));
+                return;
+            }
+            ResyncLogic.CardMatch m = ResyncLogic.matchCardCodes(
+                    typed, missing, routerNames);
+            // Only the found card codes are selected — nothing
+            // ticked earlier rides along by accident.
+            selected.clear();
+            for (ResyncLogic.LocalCode c : m.found)
+                selected.add(c.code);
+            count.setText(tr("card code တွေ့တာ — ")
+                    + myNum(m.found.size()) + tr(" ခု"));
+            StringBuilder sb = new StringBuilder();
+            sb.append(tr("တွေ့တဲ့ code တွေ အမှန်ခြစ်ထားပြီးသားပါ — "
+                    + "ပလန် စစ်ပြီး ပို့လို့ ရပါပြီ။"));
+            if (!m.onRouter.isEmpty())
+                sb.append("\n").append(tr("Router မှာ ရှိပြီးသား — "))
+                        .append(myNum(m.onRouter.size())).append(tr(" ခု: "))
+                        .append(joinCodes(m.onRouter));
+            if (!m.notFound.isEmpty())
+                sb.append("\n").append(tr("မတွေ့တဲ့ code — "))
+                        .append(myNum(m.notFound.size())).append(tr(" ခု: "))
+                        .append(joinCodes(m.notFound))
+                        .append("\n").append(tr(
+                                "မတွေ့တဲ့ code ကို မပို့ပါ — "
+                                        + "ရိုက်တာ မှန်မမှန် ပြန်စစ်ပါ။"));
+            sub.setText(sb.toString());
+            render.accept(m.found);
         });
 
         box.addView(hint);
