@@ -1351,6 +1351,53 @@ public class UnitTest {
             }
         }
         System.out.println("v7.4 resync recent/search/selected OK");
+        // v7.5: local-record hints only, never usage. A missing
+        // code has no usage record, so hints say printed/ledger/
+        // batch/unverified — and nothing when no record exists.
+        ResyncLogic.LocalCode hinted = new ResyncLogic.LocalCode();
+        hinted.code = "444444";
+        hinted.createdMs = now - day;
+        hinted.batch = "2026-12-31";
+        hinted.state = ResyncLogic.UNVERIFIED;
+        int hf = ResyncLogic.hintFlags(hinted, true, false);
+        if ((hf & ResyncLogic.HINT_PRINTED) == 0
+                || (hf & ResyncLogic.HINT_LEDGER) != 0
+                || (hf & ResyncLogic.HINT_BATCH) == 0
+                || (hf & ResyncLogic.HINT_UNVERIFIED) == 0
+                || (hf & ResyncLogic.HINT_RECORD) == 0)
+            throw new AssertionError("v7.5 hint flags " + hf);
+        ResyncLogic.LocalCode sold = new ResyncLogic.LocalCode();
+        sold.code = "555555";
+        int sf = ResyncLogic.hintFlags(sold, false, true);
+        if ((sf & ResyncLogic.HINT_LEDGER) == 0
+                || (sf & ResyncLogic.HINT_PRINTED) != 0)
+            throw new AssertionError("v7.5 ledger hint " + sf);
+        // Searched code with no local record at all: no hints.
+        ResyncLogic.LocalCode bare = new ResyncLogic.LocalCode();
+        bare.code = "666666";
+        if (ResyncLogic.hintFlags(bare, false, false) != 0)
+            throw new AssertionError("v7.5 bare code hints");
+        if (ResyncLogic.hintFlags(null, true, true) != 0)
+            throw new AssertionError("v7.5 null hints");
+        // v7.5 strings translate fully.
+        String[] en75 = {
+            "⚠️ သုံးပြီး/မသုံးပြီး မသိနိုင်ပါ — လက်ထဲမှာ မရောင်းရသေးတဲ့ code ပဲ ရွေးပို့ပါ။",
+            "customer ပြန်လာပြတဲ့ code ကိုလည်း ပို့လို့ ရပါတယ်။",
+            "code ရွေးပေးပါ", "မှတ်တမ်း မရှိပါ",
+            "ဖုန်းထဲက မှတ်တမ်း — ပုံနှိပ်ပြီး • ရောင်းမှတ်တမ်း မရှိပါ • Batch — 2026-12-31",
+            "ဖုန်းထဲက မှတ်တမ်း — ပုံနှိပ် မှတ်တမ်း မရှိပါ • ရောင်းမှတ်တမ်း ရှိပါတယ်",
+            "Router ကို ရောက်မရောက် မသေချာသေးပါ",
+        };
+        for (String sample : en75) {
+            String en = Lang.tr(sample, true);
+            for (int i = 0; i < en.length(); i++) {
+                char ech = en.charAt(i);
+                if (ech >= '\u1000' && ech <= '\u109F')
+                    throw new AssertionError(
+                            "v7.5 english leftover: " + en);
+            }
+        }
+        System.out.println("v7.5 resync hints/warning OK");
         System.out.println("UNIT TESTS PASS");
     }
 }

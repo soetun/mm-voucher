@@ -89,6 +89,17 @@ final class Lang {
         put("ပို့မှာ သေချာလား", "Send these codes?");
         put("ပို့မယ်", "Send");
         put("code တစ်ခုတည်းပဲ ရိုက်ထည့်ပါ။", "Type one code only.");
+        put("⚠️ သုံးပြီး/မသုံးပြီး မသိနိုင်ပါ — လက်ထဲမှာ မရောင်းရသေးတဲ့ code ပဲ ရွေးပို့ပါ။", "⚠️ Used or unused cannot be known — only resend codes you still hold unsold.");
+        put("customer ပြန်လာပြတဲ့ code ကိုလည်း ပို့လို့ ရပါတယ်။", "You can also resend a code a customer brings back.");
+        put("code ရွေးပေးပါ", "Select a code");
+        put("မှတ်တမ်း မရှိပါ", "No local record");
+        put("ဖုန်းထဲက မှတ်တမ်း — ", "Phone record — ");
+        put("ပုံနှိပ်ပြီး", "Printed");
+        put("ပုံနှိပ် မှတ်တမ်း မရှိပါ", "No print record");
+        put("ရောင်းမှတ်တမ်း ရှိပါတယ်", "Sale record found");
+        put("ရောင်းမှတ်တမ်း မရှိပါ", "No sale record");
+        put("Batch — ", "Batch — ");
+        put("Router ကို ရောက်မရောက် မသေချာသေးပါ", "Not confirmed on router yet");
         put("Starlink %.2f/%.1f TB", "Starlink %.2f/%.1f TB");
         put("%.0f%% သုံးပြီး  •  %.0f GB/နေ့  •  %d ရက်ကျန်", "%.0f%% used  •  %.0f GB/day  •  %d days left");
         put("ဘောက်ချာ စစ်ဆေးမှု", "Voucher verification");

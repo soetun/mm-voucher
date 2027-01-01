@@ -819,6 +819,30 @@ final class ResyncLogic {
         return out;
     }
 
+    // Local-record hints for a missing code (v7.5). A code that
+    // is not on the router has NO usage record anywhere, so
+    // used/unused can never be shown — these flags only say what
+    // the phone itself recorded (printed / sale ledger / batch /
+    // unverified create), never whether a customer used it.
+    public static final int HINT_PRINTED = 1;
+    public static final int HINT_LEDGER = 2;
+    public static final int HINT_BATCH = 4;
+    public static final int HINT_UNVERIFIED = 8;
+    public static final int HINT_RECORD = 16;
+
+    public static int hintFlags(LocalCode c, boolean printed,
+                                boolean inLedger) {
+        if (c == null) return 0;
+        int flags = 0;
+        if (printed) flags |= HINT_PRINTED;
+        if (inLedger) flags |= HINT_LEDGER;
+        if (c.batch != null && !c.batch.trim().isEmpty())
+            flags |= HINT_BATCH;
+        if (UNVERIFIED.equals(c.state)) flags |= HINT_UNVERIFIED;
+        if (c.createdMs > 0 || c.hasPlan()) flags |= HINT_RECORD;
+        return flags;
+    }
+
     /** Only the codes the owner ticked — never send-all. */
     public static List<LocalCode> selectedOnly(
             List<LocalCode> items, Set<String> selectedCodes) {

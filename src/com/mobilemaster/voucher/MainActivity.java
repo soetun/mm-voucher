@@ -5026,7 +5026,7 @@ public class MainActivity extends Activity {
             List<ResyncLogic.LocalCode> missing =
                     ResyncLogic.missing(meta, extra, routerNames);
             ui.post(() -> showResyncDialog(missing, ledgerPlan,
-                    routerNames));
+                    routerNames, extra));
         });
     }
 
@@ -5036,11 +5036,19 @@ public class MainActivity extends Activity {
      * 1700+ on his phone) are hidden behind one count line and
      * never sent in bulk. A specific old code is fixed by search:
      * type it, pick its plan, tick it, send selected only.
+     *
+     * v7.5 safety: NOTHING is pre-ticked (407 recent codes all
+     * ticked scared him, rightly). A code missing on the router
+     * has no usage record, so used/unused is unknowable and the
+     * UI says so; cards show only phone-record hints (printed /
+     * sale ledger / batch). Only a code he typed in search
+     * starts ticked, because he chose it deliberately.
      */
     private void showResyncDialog(
             List<ResyncLogic.LocalCode> missing,
             Map<String, String> ledgerPlan,
-            java.util.Set<String> routerNames) {
+            java.util.Set<String> routerNames,
+            java.util.Set<String> printed) {
         List<List<ResyncLogic.LocalCode>> parts =
                 ResyncLogic.partitionRecent(missing,
                         System.currentTimeMillis());
@@ -5056,15 +5064,25 @@ public class MainActivity extends Activity {
             Pkg p = pkgForLocal(c, ledgerPlan);
             if (p != null) assigned.put(c.code, p);
         }
+        // v7.5: nothing starts ticked. Resending a used code
+        // gives free internet, and used/unused cannot be known
+        // for a code missing on the router — he ticks only codes
+        // he still holds unsold (or searches one deliberately).
         java.util.Set<String> selected = new HashSet<>();
-        // Recent codes start ticked (they plausibly still matter);
-        // old codes are never pre-ticked.
-        for (int i = 0; i < Math.min(recent.size(), 60); i++)
-            selected.add(recent.get(i).code);
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(20), dp(6), dp(20), dp(16));
+
+        // Plain warning first: used/unused is unknowable here.
+        TextView warn = text(tr("⚠️ သုံးပြီး/မသုံးပြီး မသိနိုင်ပါ — "
+                + "လက်ထဲမှာ မရောင်းရသေးတဲ့ code ပဲ ရွေးပို့ပါ။")
+                + "\n" + tr("customer ပြန်လာပြတဲ့ code ကိုလည်း "
+                        + "ပို့လို့ ရပါတယ်။"), 14, RED, true);
+        warn.setPadding(dp(14), dp(10), dp(14), dp(10));
+        warn.setBackground(surface(FIELD_BG, 14, LINE));
+        box.addView(warn);
+        box.addView(spacer(12));
 
         // Search one specific code (old ones included).
         box.addView(text(tr("code တစ်ခု ရှာပြီး ပို့မယ်"), 14, NAVY, true));
@@ -5115,8 +5133,10 @@ public class MainActivity extends Activity {
             for (ResyncLogic.LocalCode c : sel)
                 if (assigned.get(c.code) == null) planMissing = true;
             boolean ready = !sel.isEmpty() && !planMissing;
-            sendBtn.setText(tr("ရွေးထားတာ ပို့မယ်") + " ("
-                    + myNum(sel.size()) + tr(" ခု)"));
+            sendBtn.setText(sel.isEmpty()
+                    ? tr("code ရွေးပေးပါ")
+                    : tr("ရွေးထားတာ ပို့မယ်") + " ("
+                            + myNum(sel.size()) + tr(" ခု)"));
             sendBtn.setEnabled(ready);
             sendBtn.setAlpha(ready ? 1f : 0.45f);
             hint.setText(sel.isEmpty()
@@ -5168,6 +5188,36 @@ public class MainActivity extends Activity {
                                 + df.format(new Date(c.createdMs))
                         : tr("ထုတ်ချိန် မသိပါ (code အဟောင်း)"),
                         12, MUTED, false));
+                // Phone-record hints only — never usage. A code
+                // missing on the router has no usage record, so
+                // used/unused must not be implied here (v7.5).
+                int hints = ResyncLogic.hintFlags(c,
+                        printed != null && printed.contains(c.code),
+                        ledgerPlan != null
+                                && ledgerPlan.containsKey(c.code));
+                String hintLine;
+                if (hints == 0) {
+                    hintLine = tr("မှတ်တမ်း မရှိပါ");
+                } else {
+                    StringBuilder hb = new StringBuilder(
+                            tr("ဖုန်းထဲက မှတ်တမ်း — "));
+                    hb.append((hints & ResyncLogic.HINT_PRINTED) != 0
+                            ? tr("ပုံနှိပ်ပြီး")
+                            : tr("ပုံနှိပ် မှတ်တမ်း မရှိပါ"));
+                    hb.append(" • ").append(
+                            (hints & ResyncLogic.HINT_LEDGER) != 0
+                                    ? tr("ရောင်းမှတ်တမ်း ရှိပါတယ်")
+                                    : tr("ရောင်းမှတ်တမ်း မရှိပါ"));
+                    if ((hints & ResyncLogic.HINT_BATCH) != 0)
+                        hb.append(" • ").append(tr("Batch — "))
+                                .append(c.batch);
+                    if ((hints & ResyncLogic.HINT_UNVERIFIED) != 0)
+                        hb.append(" • ").append(tr(
+                                "Router ကို ရောက်မရောက် "
+                                        + "မသေချာသေးပါ"));
+                    hintLine = hb.toString();
+                }
+                rowBox.addView(text(hintLine, 12, MUTED, false));
                 Pkg knownPkg = assigned.get(c.code);
                 if (knownPkg != null) {
                     rowBox.addView(spacer(2));
@@ -5289,6 +5339,9 @@ public class MainActivity extends Activity {
                 msg.append(tr("\n… နောက်ထပ် "))
                         .append(myNum(sel.size() - shownCodes))
                         .append(tr(" ခု"));
+            msg.append("\n\n").append(tr(
+                    "⚠️ သုံးပြီး/မသုံးပြီး မသိနိုင်ပါ — လက်ထဲမှာ "
+                            + "မရောင်းရသေးတဲ့ code ပဲ ရွေးပို့ပါ။"));
             dlg().setTitle(tr("ပို့မှာ သေချာလား"))
                     .setMessage(msg.toString())
                     .setPositiveButton(tr("ပို့မယ်"), (d, w) -> {
