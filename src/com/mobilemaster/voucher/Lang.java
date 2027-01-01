@@ -100,6 +100,9 @@ final class Lang {
         put("ရောင်းမှတ်တမ်း မရှိပါ", "No sale record");
         put("Batch — ", "Batch — ");
         put("Router ကို ရောက်မရောက် မသေချာသေးပါ", "Not confirmed on router yet");
+        put("📤 စာရင်း ပို့မယ်", "📤 Send list");
+        put("ဒီစာရင်းထဲမှာ သုံးလို့ရတဲ့ code အစစ်တွေ ပါပါတယ်။\nManus ကိုပဲ ပို့ပါ။ တခြားသူကို မပို့ပါနဲ့။", "This list contains real usable codes.\nSend it only to Manus. Do not send it to anyone else.");
+        put("Router မှာ မရှိတဲ့ code စာရင်း", "Codes missing on router list");
         put("Starlink %.2f/%.1f TB", "Starlink %.2f/%.1f TB");
         put("%.0f%% သုံးပြီး  •  %.0f GB/နေ့  •  %d ရက်ကျန်", "%.0f%% used  •  %.0f GB/day  •  %d days left");
         put("ဘောက်ချာ စစ်ဆေးမှု", "Voucher verification");

@@ -5107,6 +5107,43 @@ public class MainActivity extends Activity {
         box.addView(count);
         TextView sub = text("", 13, MUTED, false);
         box.addView(sub);
+        box.addView(spacer(8));
+        // Share the FULL recent list (not just ticked/shown) as
+        // CSV so the gateway checker can verify each code.
+        Button shareListBtn = outlineButton(
+                tr("📤 စာရင်း ပို့မယ်") + " ("
+                        + myNum(recent.size()) + tr(" ခု)"), TEAL);
+        shareListBtn.setEnabled(!recent.isEmpty());
+        shareListBtn.setAlpha(recent.isEmpty() ? 0.45f : 1f);
+        shareListBtn.setOnClickListener(v -> {
+            dlg().setTitle(tr("📤 စာရင်း ပို့မယ်"))
+                    .setMessage(tr("ဒီစာရင်းထဲမှာ သုံးလို့ရတဲ့ "
+                            + "code အစစ်တွေ ပါပါတယ်။\nManus ကိုပဲ "
+                            + "ပို့ပါ။ တခြားသူကို မပို့ပါနဲ့။"))
+                    .setPositiveButton(tr("ပို့မယ်"), (d, w) -> {
+                        Map<String, String> planByCode =
+                                new HashMap<>();
+                        for (Map.Entry<String, Pkg> e
+                                : assigned.entrySet())
+                            planByCode.put(e.getKey(),
+                                    e.getValue().profile);
+                        String csv = ResyncLogic.exportCsv(recent,
+                                planByCode, printed,
+                                ledgerPlan == null ? null
+                                        : ledgerPlan.keySet());
+                        Intent send = new Intent(Intent.ACTION_SEND);
+                        send.setType("text/plain");
+                        send.putExtra(Intent.EXTRA_SUBJECT,
+                                tr("Router မှာ မရှိတဲ့ code စာရင်း")
+                                        + " (" + recent.size() + ")");
+                        send.putExtra(Intent.EXTRA_TEXT, csv);
+                        startActivity(Intent.createChooser(send,
+                                tr("📤 စာရင်း ပို့မယ်")));
+                    })
+                    .setNegativeButton(tr("မလုပ်တော့ပါ"), null)
+                    .show();
+        });
+        box.addView(shareListBtn);
         box.addView(spacer(10));
         LinearLayout listBox = new LinearLayout(this);
         listBox.setOrientation(LinearLayout.VERTICAL);

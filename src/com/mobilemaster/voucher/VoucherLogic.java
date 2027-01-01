@@ -843,6 +843,55 @@ final class ResyncLogic {
         return flags;
     }
 
+    private static String csvCell(String s) {
+        String v = s == null ? "" : s;
+        if (v.contains(",") || v.contains("\"")
+                || v.contains("\n") || v.contains("\r"))
+            return "\"" + v.replace("\"", "\"\"") + "\"";
+        return v;
+    }
+
+    /**
+     * Plain CSV of missing codes for the gateway checker
+     * (Manus): code, plan, created date, phone-record hints.
+     * Contains LIVE codes — the UI warns to send it only to
+     * the checker, never to anyone else (v7.5).
+     */
+    public static String exportCsv(List<LocalCode> items,
+            Map<String, String> planByCode,
+            Set<String> printedCodes, Set<String> ledgerCodes) {
+        StringBuilder sb = new StringBuilder(
+                "code,plan,created_date,printed,sale_record,batch");
+        java.text.SimpleDateFormat df = new java.text.SimpleDateFormat(
+                "yyyy-MM-dd", java.util.Locale.US);
+        if (items != null) {
+            for (LocalCode c : items) {
+                String plan = planByCode == null ? null
+                        : planByCode.get(c.code);
+                if (plan == null || plan.trim().isEmpty())
+                    plan = c.profile;
+                if (plan == null || plan.trim().isEmpty())
+                    plan = "unknown";
+                sb.append("\n")
+                        .append(csvCell(c.code)).append(",")
+                        .append(csvCell(plan.trim())).append(",")
+                        .append(c.createdMs > 0
+                                ? df.format(new java.util.Date(c.createdMs))
+                                : "")
+                        .append(",")
+                        .append(printedCodes != null
+                                && printedCodes.contains(c.code)
+                                ? "yes" : "no")
+                        .append(",")
+                        .append(ledgerCodes != null
+                                && ledgerCodes.contains(c.code)
+                                ? "yes" : "no")
+                        .append(",").append(csvCell(c.batch));
+            }
+        }
+        return sb.toString();
+    }
+
     /** Only the codes the owner ticked — never send-all. */
     public static List<LocalCode> selectedOnly(
             List<LocalCode> items, Set<String> selectedCodes) {

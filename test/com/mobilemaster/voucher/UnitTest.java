@@ -1397,7 +1397,38 @@ public class UnitTest {
                             "v7.5 english leftover: " + en);
             }
         }
-        System.out.println("v7.5 resync hints/warning OK");
+        // v7.5 share list: full CSV for the gateway checker.
+        java.util.Map<String, String> planByCode =
+                new java.util.HashMap<>();
+        planByCode.put("444444", "2000");
+        String csv = ResyncLogic.exportCsv(
+                java.util.Arrays.asList(hinted, bare), planByCode,
+                new java.util.HashSet<>(
+                        java.util.Arrays.asList("444444")),
+                new java.util.HashSet<>());
+        String[] csvLines = csv.split("\n");
+        if (csvLines.length != 3
+                || !"code,plan,created_date,printed,sale_record,batch"
+                        .equals(csvLines[0])
+                || !csvLines[1].startsWith("444444,2000,")
+                || !csvLines[1].endsWith(",yes,no,2026-12-31")
+                || !"666666,unknown,,no,no,".equals(csvLines[2]))
+            throw new AssertionError("v7.5 export csv:\n" + csv);
+        String[] enShare = {
+            "📤 စာရင်း ပို့မယ်",
+            "ဒီစာရင်းထဲမှာ သုံးလို့ရတဲ့ code အစစ်တွေ ပါပါတယ်။\nManus ကိုပဲ ပို့ပါ။ တခြားသူကို မပို့ပါနဲ့။",
+            "Router မှာ မရှိတဲ့ code စာရင်း",
+        };
+        for (String sample : enShare) {
+            String en = Lang.tr(sample, true);
+            for (int i = 0; i < en.length(); i++) {
+                char ech = en.charAt(i);
+                if (ech >= '\u1000' && ech <= '\u109F')
+                    throw new AssertionError(
+                            "v7.5 share english leftover: " + en);
+            }
+        }
+        System.out.println("v7.5 resync hints/warning/share OK");
         System.out.println("UNIT TESTS PASS");
     }
 }
