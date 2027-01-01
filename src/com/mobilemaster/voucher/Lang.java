@@ -22,6 +22,12 @@ final class Lang {
     private static final java.util.List<String> KEYS;
 
     static {
+        put("ဘောက်ချာ စစ်ဆေးမှု", "Voucher verification");
+        put("Test code စစ်ဆေးမှု: ", "Test code verification: ");
+        put("စစ်ဆေးမှု မအောင်မြင်ပါ", "Verification failed");
+        put("သက်တမ်း ", "Validity ");
+        put(" (ပထမဝင်ချိန်မှ)", " (from first login)");
+        put("သက်တမ်းကုန်မယ်: ", "Expires: ");
         put("🛰 Dish status ဖတ်နေပါတယ်...", "🛰 Reading dish status...");
         put("✅ ချိတ်ဆက်ပြီး", "✅ Connected");
         put("🔍 Satellite ရှာနေတယ်", "🔍 Searching for satellite");

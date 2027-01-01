@@ -4305,6 +4305,56 @@ public class MainActivity extends Activity {
     }
 
     /**
+     * Read a just-created voucher back from the gateway and verify
+     * it (username=password=code, profile, server unset/all,
+     * limit-uptime, data cap, marker, enabled). One repair attempt
+     * via /ip/hotspot/user/set, then re-verify; a code that still
+     * mismatches is disabled so it can never be sold broken.
+     * Returns null when verified, else the Burmese mismatch reason.
+     * IOException (connection lost) propagates to the caller.
+     */
+    private String verifyCreatedVoucher(MikroTikClient client,
+            String code, String profile, String effLimit,
+            long effLimitSec, long effBytes, String comment)
+            throws Exception {
+        for (int pass = 0; pass < 2; pass++) {
+            List<Map<String, String>> rows = query(client,
+                    "/ip/hotspot/user/print", "?name=" + code,
+                    "=.proplist=.id,name,password,profile,server,"
+                            + "limit-uptime,limit-bytes-total,disabled,"
+                            + "comment");
+            Map<String, String> row = rows.isEmpty() ? null : rows.get(0);
+            String mismatch = VoucherLogic.verifyCreatedUser(row, code,
+                    profile, effLimitSec, effBytes, comment);
+            if (mismatch == null) return null;
+            if (pass == 1 || row == null) {
+                if (row != null) {
+                    try {
+                        client.command("/ip/hotspot/user/set",
+                                "=.id=" + row.get(".id"),
+                                "=disabled=yes");
+                    } catch (Exception ignored) { }
+                }
+                return mismatch;
+            }
+            try {
+                client.command("/ip/hotspot/user/set",
+                        "=.id=" + row.get(".id"),
+                        "=password=" + code,
+                        "=profile=" + profile,
+                        "=server=all",
+                        "=limit-uptime=" + effLimit,
+                        "=limit-bytes-total=" + effBytes,
+                        "=comment=" + comment,
+                        "=disabled=no");
+            } catch (MikroTikClient.MikroTikException e) {
+                return mismatch + " (" + e.getMessage() + ")";
+            }
+        }
+        return tr("စစ်ဆေးမှု မအောင်မြင်ပါ");
+    }
+
+    /**
      * Bulk create on the background executor reusing one API connection.
      * Duplicate codes retry automatically; other traps count as failed
      * and the batch continues; Cancel keeps already-created vouchers.
@@ -4331,6 +4381,12 @@ public class MainActivity extends Activity {
                         Locale.US).format(new Date());
                 String comment = ValidityLogic.voucherComment(pkg.price,
                         batch, pkg.limit, pkg.expiryMode == 0);
+                // Calendar validity: no cumulative limit-uptime
+                // (0s) — EXP from first login governs (v6.28).
+                String effLimit = ValidityLogic.effectiveLimitUptime(
+                        pkg.limit, pkg.expiryMode == 0);
+                long effLimitSec = VoucherLogic.durationSeconds(effLimit);
+                long effBytes = PlanLogic.gbToBytes(pkg.dataGb);
                 java.util.Set<String> used = new HashSet<>();
                 synchronized (allVouchers) {
                     for (Map<String, String> r : allVouchers)
@@ -4346,10 +4402,23 @@ public class MainActivity extends Activity {
                         String pass = user;
                         try {
                             client.command(VoucherLogic.userAddArgs(
-                                    user, pass, pkg.profile, pkg.limit,
-                                    PlanLogic.gbToBytes(pkg.dataGb), comment));
+                                    user, pass, pkg.profile, effLimit,
+                                    effBytes, comment));
+                            // Read the user back from the gateway:
+                            // only a verified code is sellable.
+                            String mismatch = verifyCreatedVoucher(
+                                    client, user, pkg.profile,
+                                    effLimit, effLimitSec, effBytes,
+                                    comment);
                             used.add(user);
-                            created.add(new String[]{user, pass});
+                            if (mismatch == null) {
+                                created.add(new String[]{user, pass});
+                            } else {
+                                failed++;
+                                if (failReason.isEmpty())
+                                    failReason = tr("ဘောက်ချာ စစ်ဆေးမှု")
+                                            + ": " + mismatch;
+                            }
                             done = true;
                         } catch (java.io.IOException e) {
                             // Connection lost mid-batch: codes already
@@ -5010,8 +5079,13 @@ public class MainActivity extends Activity {
         sub.append(pkg != null ? pkg.name : profile);
         // The voucher's own limit/price, not today's edited plan:
         // editing a plan must not relabel stock already created.
-        long ownLimit = VoucherLogic.durationSeconds(
-                r.getOrDefault("limit-uptime", ""));
+        // VAL codes carry limit-uptime=0s (v6.28); their own
+        // validity lives in the MMV2 VAL marker.
+        long ownLimit = ValidityLogic.validityFromComment(
+                r.getOrDefault("comment", ""));
+        if (ownLimit <= 0)
+            ownLimit = VoucherLogic.durationSeconds(
+                    r.getOrDefault("limit-uptime", ""));
         if (ownLimit > 0) {
             if (ownLimit % 86400 == 0)
                 sub.append("  •  ").append(ownLimit / 86400).append(tr(" ရက်"));
@@ -5198,6 +5272,9 @@ public class MainActivity extends Activity {
                                 try {
                                     client.command("/ip/hotspot/user/set",
                                             "=.id=" + r.get(".id"),
+                                            // Calendar EXP governs now:
+                                            // drop cumulative limit.
+                                            "=limit-uptime=0s",
                                             "=comment=" + comment
                                                     + " " + ValidityLogic.MARKER
                                                     + limit + " EXP=" + exp);
@@ -5243,9 +5320,23 @@ public class MainActivity extends Activity {
                             // the reset code would never re-bind and
                             // could be shared on any device.
                             if (ValidityLogic.isMarked(comment)) {
-                                client.command("/ip/hotspot/user/set",
-                                        "=.id=" + rows.get(0).get(".id"),
-                                        "=mac-address=00:00:00:00:00:00");
+                                if (ValidityLogic
+                                        .isValidityMarked(comment)) {
+                                    // VAL: EXP kept, cumulative
+                                    // limit cleared (v6.28).
+                                    client.command(
+                                            "/ip/hotspot/user/set",
+                                            "=.id=" + rows.get(0)
+                                                    .get(".id"),
+                                            "=mac-address=00:00:00:00:00:00",
+                                            "=limit-uptime=0s");
+                                } else {
+                                    client.command(
+                                            "/ip/hotspot/user/set",
+                                            "=.id=" + rows.get(0)
+                                                    .get(".id"),
+                                            "=mac-address=00:00:00:00:00:00");
+                                }
                             } else {
                                 // Legacy code: stamp calendar expiry
                                 // from creation, not DEV (which would
@@ -5274,10 +5365,22 @@ public class MainActivity extends Activity {
                                                 + (usedCode && exp > 0
                                                         ? " EXP=" + exp : "")
                                         : " " + ValidityLogic.DEVICE_MARKER;
-                                client.command("/ip/hotspot/user/set",
-                                        "=.id=" + rows.get(0).get(".id"),
-                                        "=mac-address=00:00:00:00:00:00",
-                                        "=comment=" + comment + stamp);
+                                if (limitSec > 0) {
+                                    // Stamped VAL: calendar EXP
+                                    // governs, clear cumulative limit.
+                                    client.command("/ip/hotspot/user/set",
+                                            "=.id=" + rows.get(0)
+                                                    .get(".id"),
+                                            "=mac-address=00:00:00:00:00:00",
+                                            "=limit-uptime=0s",
+                                            "=comment=" + comment + stamp);
+                                } else {
+                                    client.command("/ip/hotspot/user/set",
+                                            "=.id=" + rows.get(0)
+                                                    .get(".id"),
+                                            "=mac-address=00:00:00:00:00:00",
+                                            "=comment=" + comment + stamp);
+                                }
                             }
                             removeSessionsForUser(client, code);
                             fetchVouchersQuiet(client);
@@ -5682,8 +5785,22 @@ public class MainActivity extends Activity {
                     .append(tr("  •  ကျန် "))
                     .append(VoucherLogic.fmtBytes(
                             Math.max(0, limit - totalUsed)));
+            String vComment = voucher.getOrDefault("comment", "");
+            if (ValidityLogic.isValidityMarked(vComment)) {
+                // Calendar validity: show expiry, not cumulative
+                // online-time remaining.
+                String expiry = ValidityLogic.expiryWallText(vComment);
+                out.append("\n").append(expiry.isEmpty()
+                        ? tr("သက်တမ်း ") + formatDuration(
+                                ValidityLogic.validityFromComment(
+                                        vComment))
+                                + tr(" (ပထမဝင်ချိန်မှ)")
+                        : tr("သက်တမ်းကုန်မယ်: ") + expiry);
+            }
             String limitUptime = voucher.getOrDefault("limit-uptime", "");
-            if (!limitUptime.isEmpty()) {
+            if (!ValidityLogic.isValidityMarked(vComment)
+                    && !limitUptime.isEmpty()
+                    && VoucherLogic.durationSeconds(limitUptime) > 0) {
                 long maxSeconds = VoucherLogic.durationSeconds(limitUptime);
                 long usedSeconds = VoucherLogic.durationSeconds(
                         voucher.getOrDefault("uptime", ""))
@@ -6757,8 +6874,13 @@ public class MainActivity extends Activity {
                         "TEST", "3m", true);
                 client.command("/ip/hotspot/user/add",
                         "=name=" + code, "=password=" + code,
-                        "=profile=MM-TEST", "=limit-uptime=3m",
+                        "=profile=MM-TEST", "=limit-uptime=0s",
                         "=comment=" + comment);
+                String mismatch = verifyCreatedVoucher(client, code,
+                        "MM-TEST", "0s", 0, 0, comment);
+                if (mismatch != null)
+                    throw new Exception(tr("Test code စစ်ဆေးမှု: ")
+                            + mismatch);
                 final String fCode = code;
                 ui.post(() -> infoDialog(tr("🧪 ၃ မိနစ် စမ်းသပ် Code"),
                         "Code: " + fCode + "\n\n"

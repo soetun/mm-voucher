@@ -57,6 +57,14 @@ public class UnitTest {
         if(!hosts.get(0).equals("10.10.10.1")) throw new AssertionError("subnet gateway first "+hosts.get(0));
         if(!hosts.contains("10.10.10.254")||hosts.contains("10.10.10.250")||hosts.contains("10.10.10.0")||hosts.contains("10.10.10.255"))
             throw new AssertionError("subnet range "+hosts);
+        // v6.28: phone on 10.30.0.x, gateway 10.30.0.1, API also at
+        // 10.10.10.1 — both must be candidates, saved IP first.
+        java.util.List<String> c30=DiscoveryLogic.candidates("10.30.0.1","10.30.0.1",java.util.Arrays.asList("10.30.0.235"));
+        if(!c30.get(0).equals("10.30.0.1")||!c30.contains("10.10.10.1")||c30.contains("10.30.0.235"))
+            throw new AssertionError("10.30 candidates "+c30);
+        java.util.List<String> c30b=DiscoveryLogic.candidates("10.30.0.1","10.10.10.1",java.util.Arrays.asList("10.30.0.235"));
+        if(!c30b.get(0).equals("10.10.10.1")||!c30b.get(1).equals("10.30.0.1"))
+            throw new AssertionError("10.30 saved-api candidates "+c30b);
         if(!DiscoveryLogic.cleanIp("[10.10.10.250]").equals("10.10.10.250")) throw new AssertionError("cleanIp brackets");
         if(!DiscoveryLogic.cleanIp(" 192.168.100.1 ").equals("192.168.100.1")) throw new AssertionError("cleanIp trim");
         if(!DiscoveryLogic.isStaleDefaultIp("192.168.100.1")
@@ -445,6 +453,16 @@ public class UnitTest {
                 "disabled","yes","uptime","2h","limit-uptime","1d"}),
                 printedSet, onlineSet) != VoucherLogic.IN_USE)
             throw new AssertionError("disabled used is not expired");
+        // v6.28: VAL code past cumulative limit-uptime but before
+        // calendar EXP is still in use, not expired.
+        if (VoucherLogic.status(row.apply(new String[]{"name","VAL1",
+                "uptime","2d","limit-uptime","1d",
+                "comment","MM 500 2027-01-01 MMV2 VAL=86400 EXP="
+                        + (nowMs / 1000L
+                        + java.util.TimeZone.getDefault()
+                                .getOffset(nowMs) / 1000L + 3600)}),
+                printedSet, onlineSet) != VoucherLogic.IN_USE)
+            throw new AssertionError("VAL not expired by uptime");
         // counts() folds PRINTED into UNUSED (chip semantics, matches
         // filter UNUSED including printed): raw UNUSED=2 (UNUSED1 +
         // DISABLED1), PRINTED=1, so chip UNUSED=3; EXPIRED=3.
@@ -730,6 +748,65 @@ public class UnitTest {
                 || ValidityLogic.isMarked("MM 3000 2026-12-13")
                 || ValidityLogic.isMarked(null))
             throw new AssertionError("isMarked");
+        // v6.28: VAL codes carry limit-uptime=0s, uptime-mode keeps
+        // the plan limit, unparseable validity falls back to DEV+limit.
+        if (!ValidityLogic.effectiveLimitUptime("1d", true).equals("0s")
+                || !ValidityLogic.effectiveLimitUptime("3m", true)
+                        .equals("0s")
+                || !ValidityLogic.effectiveLimitUptime("1d", false)
+                        .equals("1d")
+                || !ValidityLogic.effectiveLimitUptime("", true).equals("")
+                || !ValidityLogic.effectiveLimitUptime(null, true)
+                        .equals(""))
+            throw new AssertionError("effectiveLimitUptime");
+        if (!ValidityLogic.isValidityMarked(valComment)
+                || ValidityLogic.isValidityMarked(devComment)
+                || ValidityLogic.validityFromComment(valComment) != 86400
+                || ValidityLogic.validityFromComment(devComment) != 0
+                || ValidityLogic.validityFromComment(null) != 0)
+            throw new AssertionError("validityFromComment");
+        // VAL add args: code-only, no =server=, limit-uptime=0s.
+        String[] valArgs = VoucherLogic.userAddArgs(
+                "6581", "6581", "500", "0s", 536870912L, valComment);
+        String valJoined = String.join(" ", valArgs);
+        if (!valJoined.contains("=name=6581")
+                || !valJoined.contains("=password=6581")
+                || !valJoined.contains("=profile=500")
+                || !valJoined.contains("=limit-uptime=0s")
+                || !valJoined.contains("=limit-bytes-total=536870912")
+                || valJoined.contains("=server="))
+            throw new AssertionError("VAL add args " + valJoined);
+        // Read-back verification: correct row passes (server unset
+        // or all), each mismatch is caught.
+        java.util.Map<String,String> good = new java.util.HashMap<>();
+        good.put("name","6581"); good.put("password","6581");
+        good.put("profile","500"); good.put("limit-uptime","0s");
+        good.put("limit-bytes-total","536870912");
+        good.put("comment", valComment); good.put("disabled","no");
+        if (VoucherLogic.verifyCreatedUser(good, "6581", "500", 0,
+                536870912L, valComment) != null)
+            throw new AssertionError("verify good row");
+        good.put("server","all");
+        if (VoucherLogic.verifyCreatedUser(good, "6581", "500", 0,
+                536870912L, valComment) != null)
+            throw new AssertionError("verify server=all row");
+        String[][] badRows = {
+            {"password","9999"}, {"profile","2000"},
+            {"server","hs-hapwifi"}, {"limit-uptime","1d"},
+            {"limit-bytes-total","0"}, {"comment","MM 500 x"},
+            {"disabled","yes"}};
+        for (String[] bad : badRows) {
+            java.util.Map<String,String> r2 =
+                    new java.util.HashMap<>(good);
+            r2.put(bad[0], bad[1]);
+            if (VoucherLogic.verifyCreatedUser(r2, "6581", "500", 0,
+                    536870912L, valComment) == null)
+                throw new AssertionError("verify must catch " + bad[0]);
+        }
+        if (VoucherLogic.verifyCreatedUser(null, "6581", "500", 0,
+                0, valComment) == null)
+            throw new AssertionError("verify missing row");
+        System.out.println("v6.28 VAL limit-uptime + read-back verify OK");
         if (ValidityLogic.validitySeconds("3m") != 180
                 || ValidityLogic.validitySeconds("2h") != 7200
                 || ValidityLogic.validitySeconds("24h") != 86400
@@ -796,6 +873,10 @@ public class UnitTest {
         // Limit guard must add live-session counters: on RouterOS 6.49
         // the user counter stays 0 mid-session, so user-only sums let
         // a 5 GB voucher reach 7.40 GB in one session uncut.
+        // v6.28: cumulative limit-uptime must not cut VAL codes.
+        if (!checker.contains("[:typeof [:find $c \"MMV2 VAL=\"]] = \"nil\")"
+                        + " && ($lu > 0s)"))
+            throw new AssertionError("checker VAL uptime guard");
         if (!checker.contains(
                         "[/ip hotspot active find where user=$uname]")
                 || !checker.contains(

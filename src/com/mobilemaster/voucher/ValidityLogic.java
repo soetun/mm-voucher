@@ -28,8 +28,12 @@ import java.util.TimeZone;
  *    reached it removes the active session, the cookie and the user
  *    itself, so the device is asked for a new code. Offline time
  *    counts: validity is calendar time, not cumulative online time.
- *    The per-voucher limit-uptime / limit-bytes-total still apply as
- *    before, so a data cap can still end a code earlier.
+ *    VAL vouchers therefore carry limit-uptime=0s (v6.28): a
+ *    cumulative limit-uptime equal to the validity would cut a code
+ *    that is online continuously before its calendar expiry and
+ *    needed a gateway-side normalize script to undo. The data cap
+ *    (limit-bytes-total) still applies, so it can end a code earlier.
+ *    Uptime-mode (DEV) vouchers keep their cumulative limit-uptime.
  *  - Device reset (phone changed) clears only the MAC binding; on the
  *    next login the script re-binds to the new device. EXP is kept,
  *    so validity does not restart.
@@ -207,7 +211,12 @@ public final class ValidityLogic {
             "    :set uu ($uu + [/ip hotspot active get $aid uptime]);",
             "  }",
             "  :local reached false;",
-            "  :if (($lu > 0s) && ($uu >= $lu)) do={ :set reached true; }",
+            // VAL codes: calendar EXP governs, never cumulative
+            // uptime (older VAL codes may still carry limit-uptime
+            // from before v6.28; do not cut them early).
+            "  :if (([:typeof [:find $c \"" + MARKER + "\"]] = \"nil\")"
+                    + " && ($lu > 0s) && ($uu >= $lu))"
+                    + " do={ :set reached true; }",
             "  :if (($lb > 0) && (($bi + $bo) >= $lb)) do={ :set reached true; }",
             "  :if ($reached = true) do={",
             "    /ip hotspot active remove [find user=$uname];",
@@ -334,6 +343,42 @@ public final class ValidityLogic {
         long val = validityMode ? validitySeconds(limit) : 0;
         return val > 0 ? base + " " + MARKER + val
                 : base + " " + DEVICE_MARKER;
+    }
+
+    /**
+     * limit-uptime to store on a new voucher. Calendar-validity
+     * (VAL) vouchers get "0s" so RouterOS cumulative-online-time
+     * limiting can never fight the first-login calendar expiry;
+     * uptime-mode vouchers keep the plan limit. Validity mode with
+     * an unparseable limit falls back to DEV marking, so it keeps
+     * the plan limit too.
+     */
+    public static String effectiveLimitUptime(String limit,
+                                              boolean validityMode) {
+        return validityMode && validitySeconds(limit) > 0
+                ? "0s" : (limit == null ? "" : limit);
+    }
+
+    /** True when a comment carries the calendar-validity marker. */
+    public static boolean isValidityMarked(String comment) {
+        return comment != null && comment.contains(MARKER);
+    }
+
+    /** VAL seconds from a comment, or 0 when not a VAL code. */
+    public static long validityFromComment(String comment) {
+        if (comment == null) return 0;
+        int at = comment.indexOf(MARKER);
+        if (at < 0) return 0;
+        int start = at + MARKER.length();
+        int end = start;
+        while (end < comment.length()
+                && Character.isDigit(comment.charAt(end))) end++;
+        if (end == start) return 0;
+        try {
+            return Long.parseLong(comment.substring(start, end));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     /** True when a comment carries either MMV2 marker. */

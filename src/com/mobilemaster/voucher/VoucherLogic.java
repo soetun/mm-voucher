@@ -108,8 +108,13 @@ public final class VoucherLogic {
                     && nowMs / 1000L >= createdMs / 1000L + limitUp)
                 calendarExpired = true;
         }
+        // VAL codes expire on calendar EXP only; a leftover
+        // cumulative limit-uptime (pre-v6.28 stock) must not mark
+        // them expired early.
+        boolean valMarked = r.getOrDefault("comment", "")
+                .contains("MMV2 VAL=");
         boolean limitReached = calendarExpired
-                || (limitUp > 0 && uptime >= limitUp)
+                || (!valMarked && limitUp > 0 && uptime >= limitUp)
                 || (limitBytes > 0 && bytes >= limitBytes);
         // A manually disabled code is not expired: bulk-clean must
         // never delete a paid code the owner only paused.
@@ -308,6 +313,47 @@ public final class VoucherLogic {
         if (comment != null && !comment.isEmpty())
             args.add("=comment=" + comment);
         return args.toArray(new String[0]);
+    }
+
+    /**
+     * Read-back check of a just-created hotspot user (v6.28): the
+     * code is only sellable when the router row really carries
+     * username=password=code (code-only login), the plan profile,
+     * no single-server restriction (server unset or "all", so every
+     * hotspot portal accepts it), the expected limit-uptime
+     * (0 for calendar-validity codes), the expected data cap, the
+     * MMV2 marker comment, and is enabled. Returns a Burmese
+     * mismatch reason, or null when the row is correct.
+     */
+    public static String verifyCreatedUser(Map<String, String> r,
+            String code, String profile, long expectedLimitUptimeSec,
+            long expectedLimitBytes, String expectedComment) {
+        if (r == null || r.isEmpty())
+            return "gateway ထဲမှာ code မတွေ့ပါ";
+        if (!code.equals(r.getOrDefault("name", "")))
+            return "code နာမည် မမှန်ပါ";
+        if (!code.equals(r.getOrDefault("password", "")))
+            return "password က code နဲ့ မတူပါ";
+        if (!profile.equals(r.getOrDefault("profile", "")))
+            return "profile မမှန်ပါ (" + r.getOrDefault("profile", "?")
+                    + ")";
+        String server = r.getOrDefault("server", "").trim();
+        if (!server.isEmpty() && !"all".equalsIgnoreCase(server))
+            return "hotspot server တစ်ခုတည်းမှာပဲ သုံးလို့ရနေပါတယ် ("
+                    + server + ")";
+        long lu = durationSeconds(r.getOrDefault("limit-uptime", ""));
+        if (lu != expectedLimitUptimeSec)
+            return "limit-uptime မမှန်ပါ (" + lu + "s)";
+        long lb = parseLong(r.get("limit-bytes-total"));
+        if (lb != expectedLimitBytes)
+            return "data limit မမှန်ပါ (" + lb + ")";
+        if (expectedComment != null && !expectedComment.isEmpty()
+                && !expectedComment.equals(
+                        r.getOrDefault("comment", "")))
+            return "သက်တမ်း marker မမှန်ပါ";
+        if ("yes".equals(r.getOrDefault("disabled", "no")))
+            return "code က disabled ဖြစ်နေပါတယ်";
+        return null;
     }
 
     /**

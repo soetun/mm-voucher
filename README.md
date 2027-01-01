@@ -1,8 +1,14 @@
-# Mobile Master Voucher App — v6.27
+# Mobile Master Voucher App — v6.28
 
 Master Soe အတွက် ကိုယ်ပိုင် MikroTik WiFi voucher app ပါ။
 **လုံးဝ အခမဲ့၊ ကြော်ငြာ မပါ၊ account မလိုပါ။** PC မလိုဘဲ ဖုန်းတလုံးတည်းနဲ့ အပြီးလုပ်လို့ရပါတယ်။
 
+> **v6.28:** Calendar-validity (MMV2 VAL) code တွေမှာ cumulative
+> limit-uptime မထည့်တော့ပါ (0s) — ပထမဝင်ချိန်က သက်တမ်းပဲ တွက်ပါမယ်။
+> Code ထုတ်ပြီးတိုင်း gateway ကနေ ပြန်ဖတ်ပြီး username/password/profile/
+> server/limit မှန်မမှန် စစ်ပါတယ်။ မမှန်တဲ့ code ကို disable လုပ်ပြီး
+> မရောင်းမိအောင် တားပါတယ်။
+>
 > **v6.6:** Settings > **ဘာသာစကား / Language** မှာ မြန်မာ / English
 > ရွေးလို့ရပါပြီ (မူရင်း မြန်မာ၊ ရွေးတာ မှတ်ထားပြီး App ပြန်ပွင့်ပါတယ်၊
 > data မပျက်ပါ)။ Portal login page နဲ့ Print ဘောက်ချာကတော့
@@ -101,7 +107,7 @@ Customers စာမျက်နှာမှာ online ဖြစ်နေသူ�
 
 ## Developer မှတ်ချက်
 
-- Package: `com.mobilemaster.voucher`, minSdk 26, targetSdk 34, version 6.27 (versionCode 134)
+- Package: `com.mobilemaster.voucher`, minSdk 26, targetSdk 34, version 6.28 (versionCode 135)
 - Source: `src/com/mobilemaster/voucher/` — အသေးစိတ်ကို `SOURCE-README.md` ကြည့်ပါ။
 - Build: `./build.sh` (JDK 17 + Android SDK လိုပြီး `debug.keystore` မရှိရင် build ရပ်ပါမယ်)
 - MikroTik API protocol ကို ကိုယ်တိုင် ရေးထားပါတယ် (port 8728, login အဟောင်း/အသစ် နှစ်မျိုးလုံး ရပါတယ်)။
