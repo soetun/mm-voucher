@@ -484,6 +484,26 @@ public class UnitTest {
         if (VoucherLogic.filter(vrows, VoucherLogic.ALL, null, null, "online1",
                 printedSet, onlineSet).size() != 1)
             throw new AssertionError("filter search code");
+        // v7.1 regression (2027-01-01): gateway held 314 enabled
+        // vouchers but home showed Voucher 0. limit-uptime=0s
+        // (calendar-validity) users of every profile must count
+        // and list — 0s is "no cumulative limit", never expired
+        // and never filtered out.
+        java.util.List<java.util.Map<String,String>> zeroRows =
+                new java.util.ArrayList<>();
+        for (String prof : new String[]{"3min","500","2000","3000","30days"})
+            zeroRows.add(row.apply(new String[]{"name","Z"+prof,
+                    "profile",prof,"uptime","0s","limit-uptime","0s",
+                    "bytes-in","0","bytes-out","0","disabled","no",
+                    "comment","MM 500 2027-01-01 MMV2 VAL=86400"}));
+        int[] zc = VoucherLogic.counts(zeroRows, printedSet, onlineSet);
+        if (zc[VoucherLogic.UNUSED] != 5 || zc[VoucherLogic.EXPIRED] != 0)
+            throw new AssertionError("limit-uptime=0s counts "
+                    + java.util.Arrays.toString(zc));
+        if (VoucherLogic.filter(zeroRows, VoucherLogic.ALL, null, null, "",
+                printedSet, onlineSet).size() != 5)
+            throw new AssertionError("limit-uptime=0s filter all");
+        System.out.println("v7.1 limit-uptime=0s count/list OK");
         if (!VoucherLogic.batchOf(vrows.get(2)).equals("မသိပါ"))
             throw new AssertionError("batch unknown");
         if (VoucherLogic.priceFromComment("MM 3000 2026-12-13") != 3000
