@@ -42,7 +42,9 @@ public final class PlanLogic {
             // Allow "3000.0" style input for whole-number fields.
             if (n.contains(".")) {
                 double d = Double.parseDouble(n);
-                if (d != Math.floor(d)) return null;
+                if (!Double.isFinite(d) || d != Math.floor(d)
+                        || d < Integer.MIN_VALUE || d > Integer.MAX_VALUE)
+                    return null;
                 return (int) d;
             }
             return Integer.valueOf(n);
@@ -52,8 +54,13 @@ public final class PlanLogic {
     public static Double parseDoubleOrNull(String s) {
         String n = normalizeNumber(s);
         if (n.isEmpty()) return null;
-        try { return Double.valueOf(n); }
-        catch (NumberFormatException e) { return null; }
+        try {
+            double d = Double.valueOf(n);
+            // NaN/Infinity (pasted) must never become a voucher limit:
+            // NaN comparisons are all false, so validation would pass
+            // and the data cap would silently become unlimited.
+            return Double.isFinite(d) ? d : null;
+        } catch (NumberFormatException e) { return null; }
     }
 
     /** Trim, collapse whitespace, strip tabs/newlines (storage separators). */

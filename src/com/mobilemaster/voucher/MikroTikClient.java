@@ -225,8 +225,17 @@ public class MikroTikClient {
                     "add-mac-cookie", "transparent-proxy", "advertise",
                     "ddns-enabled", "use-peer-dns", "use-peer-ntp"));
 
+    // Keys whose literal value could legitimately be "true"/"false".
+    private static final java.util.Set<String> LITERAL_KEYS =
+            new java.util.HashSet<>(java.util.Arrays.asList(
+                    "name", "comment", "password", "identity", "user",
+                    "profile", "server", "address", "mac-address"));
+
     static String normalizeBool(String key, String value) {
-        if (value == null || !BOOLEAN_KEYS.contains(key)) return value;
+        if (value == null || LITERAL_KEYS.contains(key)) return value;
+        // Any property whose whole value is true/false is a RouterOS
+        // boolean; normalizing only a known list left other boolean
+        // properties reading as false against "yes" comparisons.
         if ("true".equals(value)) return "yes";
         if ("false".equals(value)) return "no";
         return value;

@@ -1138,6 +1138,42 @@ public class UnitTest {
                 || StarlinkLogic.totalFromComment("x") != -1)
             throw new AssertionError("starlink comment");
         System.out.println("starlink saver OK");
+        // v7.0: English mode must not leak Burmese on the strings
+        // added/fixed in the redesign audit.
+        String[] enSamples = {
+            "ဘောက်ချာ စီမံခန့်ခွဲမှု",
+            "⚠ ပျောက်နေတဲ့ profile ပြန်ဆောက်ပြီးပြီ: 500",
+            "gateway ထဲမှာ code မတွေ့ပါ",
+            "password က code နဲ့ မတူပါ",
+            "code က disabled ဖြစ်နေပါတယ်",
+            "နောက်ထပ် 5 ယောက် ရှိသေးပါတယ်။",
+            "ပုံမှန် အရွယ်အစား၊ ရှင်းရှင်းလင်းလင်း",
+        };
+        for (String sample : enSamples) {
+            String en = Lang.tr(sample, true);
+            for (int i = 0; i < en.length(); i++) {
+                char ech = en.charAt(i);
+                if (ech >= '\u1000' && ech <= '\u109F')
+                    throw new AssertionError("v7 english leftover: " + en);
+            }
+        }
+        if (!"Voucher management".equals(
+                Lang.tr("ဘောက်ချာ စီမံခန့်ခွဲမှု", true)))
+            throw new AssertionError("v7 lang subtitle");
+        System.out.println("v7.0 english completeness OK");
+        // v7.0 audit: NaN/Infinity must never become a voucher limit.
+        if (PlanLogic.parseDoubleOrNull("NaN") != null
+                || PlanLogic.parseDoubleOrNull("Infinity") != null
+                || PlanLogic.parseIntOrNull("9999999999.0") != null
+                || PlanLogic.parseDoubleOrNull("2.5") == null)
+            throw new AssertionError("v7 nan guard");
+        // Boolean normalization covers any boolean property, but
+        // literal text keys keep their exact value.
+        if (!"yes".equals(MikroTikClient.normalizeBool("some-flag", "true"))
+                || !"no".equals(MikroTikClient.normalizeBool("x", "false"))
+                || !"true".equals(MikroTikClient.normalizeBool("name", "true")))
+            throw new AssertionError("v7 boolean normalize");
+        System.out.println("v7.0 audit guards OK");
         System.out.println("UNIT TESTS PASS");
     }
 }

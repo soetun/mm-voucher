@@ -101,22 +101,42 @@ import java.util.concurrent.Executors;
  */
 public class MainActivity extends Activity {
 
-    // ---- colours ----
-    private static final int TEAL = Color.rgb(13, 148, 136);
-    private static final int TEAL_DARK = Color.rgb(15, 118, 110);
-    private static final int AMBER = Color.rgb(180, 120, 20);
-    // Palette is mutable for dark mode (v3.4, like the screenshots).
-    private static int BG = Color.rgb(248, 250, 252);
-    private static int NAVY = Color.rgb(15, 23, 42);
-    private static int SKY = Color.rgb(239, 246, 255);
-    private static int BLUE = Color.rgb(37, 99, 235);
-    private static int SLATE = Color.rgb(71, 85, 105);
-    private static int RED = Color.rgb(185, 28, 28);
-    private static int LINE = Color.rgb(226, 232, 240);
+    // ---- v7.0 design system -------------------------------------
+    // One professional palette for every screen: deep navy brand,
+    // teal primary action, gold accent, neutral surfaces. No rainbow
+    // icon colours; status colours only where status is meant.
+    private static final int TEAL = Color.rgb(14, 124, 102);
+    private static final int TEAL_DARK = Color.rgb(10, 95, 79);
+    private static final int AMBER = Color.rgb(176, 116, 18);
+    private static final int GOLD = Color.rgb(201, 154, 46);
+    private static final int BRAND = Color.rgb(11, 31, 58);
+    // Palette is mutable for dark mode.
+    private static int BG = Color.rgb(244, 246, 249);
+    private static int NAVY = Color.rgb(11, 31, 58);
+    private static int SKY = Color.rgb(231, 240, 247);
+    private static int BLUE = Color.rgb(11, 95, 165);
+    private static int SLATE = Color.rgb(91, 107, 130);
+    private static int RED = Color.rgb(192, 45, 38);
+    private static int LINE = Color.rgb(224, 231, 239);
     private static int FIELD_BG = Color.rgb(248, 250, 252);
     private static int CARD = Color.WHITE;
-    private static int TEXT = Color.rgb(33, 33, 33);
-    private static int MUTED = Color.rgb(97, 97, 97);
+    private static int TEXT = Color.rgb(20, 33, 61);
+    private static int MUTED = Color.rgb(91, 107, 130);
+
+    /** Soft tint of a colour for icon/badge backgrounds. */
+    private static int tint(int color, int alpha) {
+        return Color.argb(alpha, Color.red(color), Color.green(color),
+                Color.blue(color));
+    }
+
+    /** Rounded surface used by cards, fields, chips and buttons. */
+    private GradientDrawable surface(int fill, int radiusDp, int stroke) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(fill);
+        bg.setCornerRadius(dp(radiusDp));
+        if (stroke != 0) bg.setStroke(dp(1), stroke);
+        return bg;
+    }
     private boolean darkMode = false;
     private boolean english = false;
 
@@ -129,31 +149,31 @@ public class MainActivity extends Activity {
         darkMode = prefs().getBoolean("dark_mode", false);
         english = "en".equals(prefs().getString("language", "my"));
         if (darkMode) {
-            BG = Color.rgb(14, 17, 27);
-            CARD = Color.rgb(25, 30, 42);
-            TEXT = Color.rgb(238, 242, 248);
-            NAVY = Color.rgb(238, 242, 248);
-            MUTED = Color.rgb(154, 166, 186);
-            LINE = Color.rgb(43, 54, 78);
-            FIELD_BG = Color.rgb(28, 37, 57);
-            SKY = Color.rgb(46, 43, 92);
-            BLUE = Color.rgb(129, 122, 255);
-            SLATE = Color.rgb(148, 163, 184);
-            RED = Color.rgb(248, 113, 113);
+            BG = Color.rgb(10, 16, 28);
+            CARD = Color.rgb(21, 30, 48);
+            TEXT = Color.rgb(234, 240, 248);
+            NAVY = Color.rgb(234, 240, 248);
+            MUTED = Color.rgb(159, 176, 198);
+            LINE = Color.rgb(38, 51, 77);
+            FIELD_BG = Color.rgb(16, 26, 44);
+            SKY = Color.rgb(27, 46, 74);
+            BLUE = Color.rgb(94, 168, 232);
+            SLATE = Color.rgb(159, 176, 198);
+            RED = Color.rgb(240, 138, 128);
         } else {
             // Palette fields are static: reset them, otherwise switching
             // dark -> light kept the dark colours after recreate().
-            BG = Color.rgb(248, 250, 252);
-            NAVY = Color.rgb(15, 23, 42);
-            SKY = Color.rgb(239, 246, 255);
-            BLUE = Color.rgb(37, 99, 235);
-            SLATE = Color.rgb(71, 85, 105);
-            RED = Color.rgb(185, 28, 28);
-            LINE = Color.rgb(226, 232, 240);
+            BG = Color.rgb(244, 246, 249);
+            NAVY = Color.rgb(11, 31, 58);
+            SKY = Color.rgb(231, 240, 247);
+            BLUE = Color.rgb(11, 95, 165);
+            SLATE = Color.rgb(91, 107, 130);
+            RED = Color.rgb(192, 45, 38);
+            LINE = Color.rgb(224, 231, 239);
             FIELD_BG = Color.rgb(248, 250, 252);
             CARD = Color.WHITE;
-            TEXT = Color.rgb(33, 33, 33);
-            MUTED = Color.rgb(97, 97, 97);
+            TEXT = Color.rgb(20, 33, 61);
+            MUTED = Color.rgb(91, 107, 130);
         }
     }
 
@@ -219,14 +239,14 @@ public class MainActivity extends Activity {
             if (d.getWindow() != null) {
                 GradientDrawable bg = new GradientDrawable();
                 bg.setColor(CARD);
-                bg.setCornerRadius(dp(16));
+                bg.setCornerRadius(dp(20));
                 bg.setStroke(dp(1), LINE);
                 d.getWindow().setBackgroundDrawable(bg);
             }
             TextView title = d.findViewById(android.R.id.title);
             if (title != null) {
                 title.setTextColor(NAVY);
-                title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
+                title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 19);
                 title.setTypeface(Typeface.DEFAULT_BOLD);
                 title.setLineSpacing(0, 1.15f);
             }
@@ -246,6 +266,11 @@ public class MainActivity extends Activity {
                 b.setTypeface(Typeface.DEFAULT_BOLD);
                 b.setTextColor(id == AlertDialog.BUTTON_POSITIVE
                         ? BLUE : MUTED);
+                b.setBackground(surface(id == AlertDialog.BUTTON_POSITIVE
+                        ? SKY : Color.TRANSPARENT, 12, 0));
+                LinearLayout.LayoutParams blp =
+                        (LinearLayout.LayoutParams) b.getLayoutParams();
+                if (blp != null) { blp.setMargins(dp(4), dp(4), dp(4), dp(4)); }
                 b.setMinHeight(dp(48));
             }
             // Item-list dialogs (voucher/customer actions): compact rows.
@@ -552,12 +577,25 @@ public class MainActivity extends Activity {
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(dp(14), dp(8), dp(14), dp(2));
-        TextView appTitle = text("Mobile Master", 17, NAVY, true);
-        appTitle.setLayoutParams(new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        top.addView(appTitle);
-        TextView ver = text("", 12, MUTED, false);
+        top.setPadding(dp(16), dp(10), dp(16), dp(6));
+        TextView brandMark = text("MM", 13, Color.WHITE, true);
+        brandMark.setGravity(Gravity.CENTER);
+        GradientDrawable brandBg = new GradientDrawable();
+        brandBg.setOrientation(GradientDrawable.Orientation.TL_BR);
+        brandBg.setColors(new int[]{BRAND, TEAL_DARK});
+        brandBg.setCornerRadius(dp(12));
+        brandBg.setStroke(dp(1), GOLD);
+        brandMark.setBackground(brandBg);
+        brandMark.setLayoutParams(new LinearLayout.LayoutParams(dp(42), dp(42)));
+        top.addView(brandMark);
+        LinearLayout titleCol = column();
+        titleCol.setPadding(dp(11), 0, 0, 0);
+        titleCol.addView(text("Mobile Master", 16, NAVY, true));
+        titleCol.addView(text(tr("ဘောက်ချာ စီမံခန့်ခွဲမှု"), 11, MUTED, false));
+        top.addView(titleCol);
+        TextView ver = text("v" + appVersion(), 11, BLUE, true);
+        ver.setBackground(surface(SKY, 999, 0));
+        ver.setPadding(dp(8), dp(2), dp(8), dp(2));
         top.addView(ver);
         Button topRefresh = outlineButton("⟳", BLUE);
         topRefresh.setTextSize(18);
@@ -580,7 +618,7 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(14), dp(4), dp(14), dp(10));
+        root.setPadding(dp(16), dp(6), dp(16), dp(12));
         scroll.addView(root);
         shell.addView(scroll);
 
@@ -598,27 +636,28 @@ public class MainActivity extends Activity {
         // uptime live in the "အသေးစိတ်" dialog (still reachable).
         LinearLayout savedCard = new LinearLayout(this);
         savedCard.setOrientation(LinearLayout.VERTICAL);
-        savedCard.setPadding(dp(12), dp(10), dp(12), dp(10));
+        savedCard.setPadding(dp(16), dp(12), dp(16), dp(12));
         GradientDrawable savedBg = new GradientDrawable();
         savedBg.setOrientation(GradientDrawable.Orientation.TL_BR);
-        savedBg.setColors(new int[]{Color.rgb(30, 27, 75),
-                Color.rgb(55, 48, 163)});
-        savedBg.setCornerRadius(dp(14));
+        savedBg.setColors(new int[]{BRAND, Color.rgb(9, 74, 84)});
+        savedBg.setCornerRadius(dp(20));
+        savedBg.setStroke(dp(1), tint(GOLD, 140));
         savedCard.setBackground(savedBg);
+        savedCard.setElevation(dp(3));
 
         LinearLayout savedTop = row();
         savedTop.setGravity(Gravity.CENTER_VERTICAL);
-        TextView savedIcon = text("◉", 15, Color.WHITE, true);
+        TextView savedIcon = text("◉", 15, Color.rgb(255, 214, 130), true);
         savedIcon.setGravity(Gravity.CENTER);
         GradientDrawable savedIconBg = new GradientDrawable();
         savedIconBg.setColor(Color.argb(55, 255, 255, 255));
-        savedIconBg.setCornerRadius(dp(28));
+        savedIconBg.setCornerRadius(dp(14));
         savedIcon.setBackground(savedIconBg);
-        savedIcon.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
+        savedIcon.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
         savedTop.addView(savedIcon);
         LinearLayout savedCol = column();
         savedCol.setPadding(dp(12), 0, 0, 0);
-        savedRouterName = text("Mobile Master Router", 15, Color.WHITE, true);
+        savedRouterName = text("Mobile Master Router", 16, Color.WHITE, true);
         savedRouterName.setSingleLine(true);
         savedRouterName.setEllipsize(android.text.TextUtils.TruncateAt.END);
         savedCol.addView(savedRouterName);
@@ -626,9 +665,9 @@ public class MainActivity extends Activity {
         savedRouterStatus = text(tr("○ Local မချိတ်ရသေးပါ"), 12, Color.WHITE, true);
         GradientDrawable statusPill = new GradientDrawable();
         statusPill.setColor(Color.argb(55, 255, 255, 255));
-        statusPill.setCornerRadius(dp(20));
+        statusPill.setCornerRadius(dp(999));
         savedRouterStatus.setBackground(statusPill);
-        savedRouterStatus.setPadding(dp(8), dp(1), dp(8), dp(1));
+        savedRouterStatus.setPadding(dp(9), dp(3), dp(9), dp(3));
         statusRow.addView(savedRouterStatus);
         infoStatus = text("", 12, Color.rgb(165, 243, 252), true);
         infoStatus.setPadding(dp(8), 0, 0, 0);
@@ -662,7 +701,7 @@ public class MainActivity extends Activity {
 
         pages[0].addView(spacer(6));
         LinearLayout routerCard = card(pages[0]);
-        routerCard.setPadding(dp(12), dp(8), dp(12), dp(8));
+        routerCard.setPadding(dp(16), dp(10), dp(16), dp(10));
         LinearLayout infoHead = row();
         infoHead.setGravity(Gravity.CENTER_VERTICAL);
         TextView infoTitle = text(tr("Router အချက်အလက်"), 14, NAVY, true);
@@ -693,6 +732,8 @@ public class MainActivity extends Activity {
         cpuCol.addView(cpuHead);
         cpuBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         cpuBar.setMax(100);
+        cpuBar.getProgressDrawable().setColorFilter(BLUE,
+                android.graphics.PorterDuff.Mode.SRC_IN);
         cpuCol.addView(cpuBar);
         LinearLayout ramCol = column();
         LinearLayout ramHead = row();
@@ -705,6 +746,8 @@ public class MainActivity extends Activity {
         ramCol.addView(ramHead);
         ramBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         ramBar.setMax(100);
+        ramBar.getProgressDrawable().setColorFilter(TEAL,
+                android.graphics.PorterDuff.Mode.SRC_IN);
         ramCol.addView(ramBar);
         statRow.addView(cpuCol);
         statRow.addView(gap());
@@ -720,7 +763,7 @@ public class MainActivity extends Activity {
 
         pages[0].addView(spacer(6));
         LinearLayout starCard = card(pages[0]);
-        starCard.setPadding(dp(12), dp(8), dp(12), dp(8));
+        starCard.setPadding(dp(16), dp(10), dp(16), dp(10));
         LinearLayout starHead = row();
         starHead.setGravity(Gravity.CENTER_VERTICAL);
         starText = text("", 13, NAVY, true);
@@ -743,6 +786,8 @@ public class MainActivity extends Activity {
         starBar = new android.widget.ProgressBar(this, null,
                 android.R.attr.progressBarStyleHorizontal);
         starBar.setMax(1000);
+        starBar.getProgressDrawable().setColorFilter(GOLD,
+                android.graphics.PorterDuff.Mode.SRC_IN);
         starCard.addView(starBar);
         pointText = text("", 12, MUTED, false);
         // Multi-point text joins with newlines; single-line hid 2+. 
@@ -756,7 +801,7 @@ public class MainActivity extends Activity {
 
         pages[0].addView(spacer(6));
         LinearLayout homeSalesCard = card(pages[0]);
-        homeSalesCard.setPadding(dp(12), dp(6), dp(12), dp(6));
+        homeSalesCard.setPadding(dp(16), dp(10), dp(16), dp(10));
         LinearLayout salesRow = row();
         salesRow.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout todayCol = column();
@@ -1240,7 +1285,7 @@ public class MainActivity extends Activity {
         printRow.setPadding(dp(12), dp(6), dp(12), dp(6));
         GradientDrawable printBg = new GradientDrawable();
         printBg.setColor(CARD);
-        printBg.setCornerRadius(dp(12));
+        printBg.setCornerRadius(dp(16));
         printBg.setStroke(dp(1), LINE);
         printRow.setBackground(printBg);
         createPrintCheck = new CheckBox(this);
@@ -1493,16 +1538,14 @@ public class MainActivity extends Activity {
         // ---------- Bottom navigation ----------
         LinearLayout nav = new LinearLayout(this);
         nav.setOrientation(LinearLayout.HORIZONTAL);
-        nav.setPadding(dp(8), dp(6), dp(8), dp(8));
-        GradientDrawable navBg = new GradientDrawable();
-        navBg.setColor(CARD);
-        navBg.setStroke(dp(1), LINE);
-        nav.setBackground(navBg);
+        nav.setPadding(dp(10), dp(8), dp(10), dp(10));
+        nav.setBackgroundColor(CARD);
+        nav.setElevation(dp(8));
         LinearLayout.LayoutParams navLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         nav.setLayoutParams(navLp);
 
-        String[] navIcons = {"⌂", "▤", "+", "◉", "⋯"};
+        String[] navIcons = {"⌂", "▤", "▦", "◉", "⚙"};
         String[] navLabels = {"ပင်မ", "ပလန်", "ဘောက်ချာ",
                 "ဖောက်သည်", "ဆက်တင်များ"};
         navButtons = new Button[5];
@@ -1517,7 +1560,7 @@ public class MainActivity extends Activity {
             b.setMinWidth(0);
             b.setMinimumWidth(0);
             b.setLayoutParams(new LinearLayout.LayoutParams(
-                    0, dp(60), 1f));
+                    0, dp(62), 1f));
             b.setOnClickListener(v -> showPage(idx));
             navButtons[i] = b;
             nav.addView(b);
@@ -1653,18 +1696,13 @@ public class MainActivity extends Activity {
     private void styleChoiceChips(Button[] chips, int selected) {
         if (chips == null) return;
         for (int i = 0; i < chips.length; i++) {
-            GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(dp(12));
             if (i == selected) {
-                bg.setColor(SKY);
-                bg.setStroke(dp(1), BLUE);
-                chips[i].setTextColor(BLUE);
+                chips[i].setBackground(surface(BLUE, 999, 0));
+                chips[i].setTextColor(Color.WHITE);
             } else {
-                bg.setColor(CARD);
-                bg.setStroke(dp(1), LINE);
+                chips[i].setBackground(surface(CARD, 999, LINE));
                 chips[i].setTextColor(MUTED);
             }
-            chips[i].setBackground(bg);
         }
     }
 
@@ -1733,14 +1771,19 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (currentPage == 5) showPage(2);
+        if (currentPage == 1 && planFormCard != null
+                && planFormCard.getVisibility() == View.VISIBLE)
+            closePlanForm();
+        else if (currentPage == 5) showPage(2);
         else if (currentPage != 0) showPage(0);
         else super.onBackPressed();
     }
 
     @Override
     protected void onDestroy() {
+        discoveryGen++;
         executor.shutdownNow();
+        discoveryExecutor.shutdownNow();
         ui.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
@@ -1763,10 +1806,9 @@ public class MainActivity extends Activity {
         for (int i = 0; i < pages.length; i++)
             pages[i].setVisibility(i == idx ? View.VISIBLE : View.GONE);
         for (int i = 0; i < navButtons.length; i++) {
-            GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(dp(12));
-            bg.setColor(i == navIdx ? SKY : Color.TRANSPARENT);
-            navButtons[i].setBackground(bg);
+            navButtons[i].setBackground(i == navIdx
+                    ? surface(SKY, 16, 0)
+                    : surface(Color.TRANSPARENT, 16, 0));
             navButtons[i].setTextColor(i == navIdx ? BLUE : MUTED);
         }
     }
@@ -1882,14 +1924,14 @@ public class MainActivity extends Activity {
     }
 
     private TextView label(String s) {
-        TextView t = text(s, 12, TEXT, true);
-        t.setPadding(0, dp(8), 0, dp(4));
+        TextView t = text(s, 12, NAVY, true);
+        t.setPadding(0, dp(10), 0, dp(5));
         return t;
     }
 
     private TextView note(String s) {
         TextView t = text(s, 12, MUTED, false);
-        t.setLineSpacing(0, 1.25f);
+        t.setLineSpacing(0, 1.3f);
         t.setVisibility(s == null || s.isEmpty() ? View.GONE : View.VISIBLE);
         return t;
     }
@@ -1903,13 +1945,10 @@ public class MainActivity extends Activity {
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView badge = text(number, 15, Color.WHITE, true);
+        TextView badge = text(number, 15, BLUE, true);
         badge.setGravity(Gravity.CENTER);
-        GradientDrawable badgeBg = new GradientDrawable();
-        badgeBg.setShape(GradientDrawable.OVAL);
-        badgeBg.setColor(color);
-        badge.setBackground(badgeBg);
-        badge.setLayoutParams(new LinearLayout.LayoutParams(dp(30), dp(30)));
+        badge.setBackground(surface(SKY, 10, 0));
+        badge.setLayoutParams(new LinearLayout.LayoutParams(dp(36), dp(36)));
         head.addView(badge);
 
         LinearLayout titles = new LinearLayout(this);
@@ -1917,7 +1956,7 @@ public class MainActivity extends Activity {
         titles.setPadding(dp(10), 0, 0, 0);
         titles.setLayoutParams(new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        titles.addView(text(title, 15, TEXT, true));
+        titles.addView(text(title, 15, NAVY, true));
         if (subtitle != null && !subtitle.isEmpty())
             titles.addView(text(subtitle, 12, MUTED, false));
         head.addView(titles);
@@ -1961,7 +2000,7 @@ public class MainActivity extends Activity {
         sp.setPadding(dp(10), 0, dp(10), 0);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(FIELD_BG);
-        bg.setCornerRadius(dp(12));
+        bg.setCornerRadius(dp(14));
         bg.setStroke(dp(1), LINE);
         sp.setBackground(bg);
         sp.setLayoutParams(new LinearLayout.LayoutParams(
@@ -1980,11 +2019,7 @@ public class MainActivity extends Activity {
         t.setTextIsSelectable(true);
         t.setPadding(dp(10), dp(8), dp(10), dp(8));
         t.setLineSpacing(0, 1.2f);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(FIELD_BG);
-        bg.setCornerRadius(dp(12));
-        bg.setStroke(dp(1), LINE);
-        t.setBackground(bg);
+        t.setBackground(surface(FIELD_BG, 14, LINE));
         t.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -2000,12 +2035,9 @@ public class MainActivity extends Activity {
         b.setTextColor(color);
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setAllCaps(false);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(CARD);
-        bg.setCornerRadius(dp(12));
-        bg.setStroke(dp(1), Color.argb(48, Color.red(color),
-                Color.green(color), Color.blue(color)));
-        b.setElevation(dp(1));
+        GradientDrawable bg = surface(CARD, 14,
+                color == RED ? tint(RED, 90) : LINE);
+        b.setElevation(0);
         b.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(
                         Color.argb(32, Color.red(color), Color.green(color), Color.blue(color))),
@@ -2026,12 +2058,8 @@ public class MainActivity extends Activity {
     private LinearLayout card(LinearLayout parent) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(dp(16), dp(16), dp(16), dp(16));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(CARD);
-        bg.setCornerRadius(dp(14));
-        bg.setStroke(dp(1), LINE);
-        c.setBackground(bg);
+        c.setPadding(dp(16), dp(14), dp(16), dp(14));
+        c.setBackground(surface(CARD, 18, LINE));
         c.setElevation(dp(1));
         parent.addView(c);
         return c;
@@ -2044,13 +2072,9 @@ public class MainActivity extends Activity {
         e.setHintTextColor(MUTED);
         e.setInputType(inputType);
         e.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-        e.setMinHeight(dp(50));
-        e.setPadding(dp(12), dp(6), dp(12), dp(6));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(FIELD_BG);
-        bg.setCornerRadius(dp(12));
-        bg.setStroke(dp(1), LINE);
-        e.setBackground(bg);
+        e.setMinHeight(dp(52));
+        e.setPadding(dp(14), dp(6), dp(14), dp(6));
+        e.setBackground(surface(FIELD_BG, 14, LINE));
         e.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return e;
@@ -2067,9 +2091,17 @@ public class MainActivity extends Activity {
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setAllCaps(false);
         GradientDrawable bg = new GradientDrawable();
-        // Solid blue action button keeps the primary action clear and calm.
-        bg.setColor(color == BLUE && !darkMode
-                ? Color.rgb(37, 99, 235) : color);
+        if (color == BLUE) {
+            // Primary action: brand navy into teal, same on every screen.
+            bg.setOrientation(GradientDrawable.Orientation.LEFT_RIGHT);
+            bg.setColors(new int[]{Color.rgb(11, 63, 110), TEAL_DARK});
+        } else if (color == AMBER) {
+            bg.setColor(Color.rgb(146, 96, 16));
+        } else if (color == TEAL) {
+            bg.setColor(TEAL_DARK);
+        } else {
+            bg.setColor(color);
+        }
         bg.setCornerRadius(dp(14));
         b.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x40FFFFFF), bg, null));
@@ -2082,7 +2114,19 @@ public class MainActivity extends Activity {
     }
 
     private void setBusy(boolean busy) {
-        ui.post(() -> {
+        // Run immediately on the UI thread: posting let a fast second
+        // tap through before buttons were disabled (double create).
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            applyBusy(busy);
+        } else {
+            ui.post(() -> applyBusy(busy));
+        }
+    }
+
+    private void applyBusy(boolean busy) {
+            if (buttons.size() > 400)
+                buttons.removeIf(b -> b.getParent() == null
+                        && b != createCancelBtn && b != cancelFindBtn);
             busyCount = Math.max(0, busyCount + (busy ? 1 : -1));
             for (Button b : buttons) {
                 // Cancel buttons must stay usable while work is running.
@@ -2093,7 +2137,6 @@ public class MainActivity extends Activity {
                     b.setAlpha(busyCount == 0 ? 1f : 0.5f);
                 }
             }
-        });
     }
 
     /** v1.9: NEVER bindProcessToNetwork permanently (v1.8 could stick to
@@ -3166,6 +3209,11 @@ public class MainActivity extends Activity {
         }
     }
 
+    private final java.util.Map<String, Long> lastActionAt =
+            new java.util.HashMap<>();
+    private final java.util.Set<String> inFlightActions =
+            java.util.Collections.synchronizedSet(new HashSet<>());
+
     /** Connect on a background thread, run work, translate errors to Burmese. */
     private void withClient(String actionName, ClientWork work) {
         saveRouterPrefs();
@@ -3176,6 +3224,13 @@ public class MainActivity extends Activity {
             loginDialog(actionName, work);
             return;
         }
+        long nowMs = System.currentTimeMillis();
+        Long prev = lastActionAt.get(actionName);
+        if (prev != null && nowMs - prev < 900) return; // double tap
+        lastActionAt.put(actionName, nowMs);
+        // Same router action already running/queued: never queue a
+        // second create/delete/reboot from a repeated tap.
+        if (!inFlightActions.add(actionName)) return;
         setBusy(true);
         log(actionName + tr(" ... စောင့်ပါ"));
         executor.execute(() -> {
@@ -3210,6 +3265,7 @@ public class MainActivity extends Activity {
                 log(tr("❌ အမှားဖြစ်သွားပါတယ်: ") + e.getMessage());
             } finally {
                 client.close();
+                inFlightActions.remove(actionName);
                 setBusy(false);
             }
         });
@@ -4557,11 +4613,10 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------ plan cards
 
+    // Muted professional accents only (price chips), no rainbow.
     private static final int[] PLAN_COLORS = {
-            Color.rgb(37, 99, 235), Color.rgb(16, 185, 129),
-            Color.rgb(245, 158, 11), Color.rgb(139, 92, 246),
-            Color.rgb(239, 68, 68), Color.rgb(6, 182, 212),
-            Color.rgb(236, 72, 153), Color.rgb(34, 197, 94)};
+            Color.rgb(11, 95, 165), Color.rgb(14, 124, 102),
+            Color.rgb(146, 96, 16), Color.rgb(71, 85, 119)};
 
     private String appVersion() {
         try {
@@ -4580,12 +4635,8 @@ public class MainActivity extends Activity {
 
     private TextView chip(String text, int color) {
         TextView c = text(text, 12, color, true);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.argb(28, Color.red(color), Color.green(color),
-                Color.blue(color)));
-        bg.setCornerRadius(dp(12));
-        c.setBackground(bg);
-        c.setPadding(dp(8), dp(2), dp(8), dp(2));
+        c.setBackground(surface(tint(color, 30), 999, 0));
+        c.setPadding(dp(9), dp(3), dp(9), dp(3));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -4605,33 +4656,24 @@ public class MainActivity extends Activity {
             LinearLayout cardLayout = new LinearLayout(this);
             cardLayout.setOrientation(LinearLayout.HORIZONTAL);
             cardLayout.setGravity(Gravity.CENTER_VERTICAL);
-            cardLayout.setPadding(dp(10), dp(8), dp(10), dp(8));
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(CARD);
-            bg.setCornerRadius(dp(16));
-            bg.setStroke(dp(1), Color.argb(70, Color.red(color),
-                    Color.green(color), Color.blue(color)));
-            cardLayout.setBackground(bg);
-            cardLayout.setElevation(dp(2));
+            cardLayout.setPadding(dp(14), dp(12), dp(14), dp(12));
+            cardLayout.setBackground(surface(CARD, 18, LINE));
+            cardLayout.setElevation(dp(1));
             LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT);
             cardLp.setMargins(0, 0, 0, dp(8));
             cardLayout.setLayoutParams(cardLp);
 
-            TextView icon = text("⟳", 18, color, true);
+            TextView icon = text("▤", 16, BLUE, true);
             icon.setGravity(Gravity.CENTER);
-            GradientDrawable iconBg = new GradientDrawable();
-            iconBg.setColor(Color.argb(28, Color.red(color), Color.green(color),
-                    Color.blue(color)));
-            iconBg.setShape(GradientDrawable.OVAL);
-            icon.setBackground(iconBg);
-            icon.setLayoutParams(new LinearLayout.LayoutParams(dp(38), dp(38)));
+            icon.setBackground(surface(SKY, 13, 0));
+            icon.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
             cardLayout.addView(icon);
 
             LinearLayout col = new LinearLayout(this);
             col.setOrientation(LinearLayout.VERTICAL);
-            col.setPadding(dp(10), 0, 0, 0);
+            col.setPadding(dp(12), 0, 0, 0);
             col.setLayoutParams(new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             LinearLayout nameRow = new LinearLayout(this);
@@ -4662,13 +4704,13 @@ public class MainActivity extends Activity {
 
             Button edit = outlineButton("✏", color);
             edit.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-            edit.setLayoutParams(new LinearLayout.LayoutParams(dp(36), dp(36)));
+            edit.setLayoutParams(new LinearLayout.LayoutParams(dp(42), dp(42)));
             edit.setOnClickListener(v -> editPlan(idx));
             cardLayout.addView(edit);
             Button del = outlineButton("🗑", RED);
             del.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             LinearLayout.LayoutParams delLp =
-                    new LinearLayout.LayoutParams(dp(36), dp(36));
+                    new LinearLayout.LayoutParams(dp(42), dp(42));
             delLp.setMargins(dp(6), 0, 0, 0);
             del.setLayoutParams(delLp);
             del.setOnClickListener(v -> confirmPlanDelete(idx));
@@ -4976,10 +5018,9 @@ public class MainActivity extends Activity {
             int st = VOUCHER_CHIP_STATUS[i];
             int n = st == VoucherLogic.ALL ? total : counts[st];
             voucherTabs[i].setText(chipNames[i] + "  " + n);
-            GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(dp(12));
-            bg.setColor(st == voucherTab ? BLUE : FIELD_BG);
-            voucherTabs[i].setBackground(bg);
+            voucherTabs[i].setBackground(st == voucherTab
+                    ? surface(BLUE, 999, 0)
+                    : surface(CARD, 999, LINE));
             voucherTabs[i].setTextColor(st == voucherTab ? Color.WHITE : MUTED);
         }
         if (voucherCountText != null) {
@@ -5020,7 +5061,8 @@ public class MainActivity extends Activity {
             if (!q.isEmpty())
                 empty.setOnClickListener(v -> voucherSearch.setText(""));
             empty.setGravity(Gravity.CENTER);
-            empty.setPadding(dp(12), dp(20), dp(12), dp(20));
+            empty.setPadding(dp(16), dp(24), dp(16), dp(24));
+            empty.setBackground(surface(CARD, 18, LINE));
             voucherList.addView(empty);
         }
     }
@@ -5034,17 +5076,13 @@ public class MainActivity extends Activity {
         LinearLayout cardLayout = new LinearLayout(this);
         cardLayout.setOrientation(LinearLayout.HORIZONTAL);
         cardLayout.setGravity(Gravity.CENTER_VERTICAL);
-        cardLayout.setPadding(dp(10), dp(8), dp(10), dp(8));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(CARD);
-        bg.setCornerRadius(dp(16));
-        bg.setStroke(dp(1), LINE);
-        cardLayout.setBackground(bg);
-        cardLayout.setElevation(dp(2));
+        cardLayout.setPadding(dp(14), dp(12), dp(14), dp(12));
+        cardLayout.setBackground(surface(CARD, 18, LINE));
+        cardLayout.setElevation(dp(1));
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
-        cardLp.setMargins(0, 0, 0, dp(8));
+        cardLp.setMargins(0, 0, 0, dp(10));
         cardLayout.setLayoutParams(cardLp);
         if (selectMode) {
             CheckBox check = new CheckBox(this);
@@ -5058,21 +5096,22 @@ public class MainActivity extends Activity {
             });
             cardLayout.addView(check);
         }
-        TextView icon = text("▦", 17, Color.WHITE, true);
+        TextView icon = text("▦", 16, BLUE, true);
         icon.setGravity(Gravity.CENTER);
-        GradientDrawable iconBg = new GradientDrawable();
-        iconBg.setColor(BLUE);
-        iconBg.setCornerRadius(dp(12));
-        icon.setBackground(iconBg);
-        icon.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
+        icon.setBackground(surface(SKY, 13, 0));
+        icon.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
         cardLayout.addView(icon);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(10), 0, 0, 0);
+        col.setPadding(dp(12), 0, 0, 0);
         col.setLayoutParams(new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        col.addView(text("VOUCHER", 12, BLUE, true));
-        col.addView(text(code, 16, NAVY, true));
+        TextView vLabel = text("VOUCHER", 11, BLUE, true);
+        vLabel.setLetterSpacing(0.08f);
+        col.addView(vLabel);
+        TextView codeView = text(code, 17, NAVY, true);
+        codeView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        col.addView(codeView);
         String profile = r.getOrDefault("profile", "");
         Pkg pkg = planForProfile(profile);
         StringBuilder sub = new StringBuilder();
@@ -5635,13 +5674,10 @@ public class MainActivity extends Activity {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         col.setClickable(true);
         col.setOnClickListener(action);
-        TextView iconView = text(icon, 18, Color.WHITE, true);
+        TextView iconView = text(icon, 17, BLUE, true);
         iconView.setGravity(Gravity.CENTER);
-        GradientDrawable iconBg = new GradientDrawable();
-        iconBg.setColor(BLUE);
-        iconBg.setCornerRadius(dp(12));
-        iconView.setBackground(iconBg);
-        iconView.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
+        iconView.setBackground(surface(SKY, 14, 0));
+        iconView.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
         col.addView(iconView);
         TextView lab = text(label, 12, TEXT, false);
         lab.setGravity(Gravity.CENTER);
@@ -5687,13 +5723,19 @@ public class MainActivity extends Activity {
                     querySafe(client, "/queue/simple/print");
             List<VoucherLogic.Client> merged = VoucherLogic.mergeCustomers(
                     active, host, lease, binding, queue);
-            synchronized (allCustomers) {
-                allCustomers.clear();
-                allCustomers.addAll(merged);
+            boolean totalFailure = customerQueryErrors.contains(
+                    "/ip/hotspot/active/print")
+                    && customerQueryErrors.contains(
+                            "/ip/hotspot/host/print");
+            if (!totalFailure) {
+                synchronized (allCustomers) {
+                    allCustomers.clear();
+                    allCustomers.addAll(merged);
+                }
+                // Count the authoritative active table, not only
+                // successfully merged MAC/IP rows.
+                activeCount = active.size();
             }
-            // Count the authoritative active table, not only successfully
-            // merged MAC/IP rows. Restricted API users may omit those fields.
-            activeCount = active.size();
             ui.post(this::renderCustomers);
             ui.post(this::updateCounts);
             ui.post(this::warnCustomerPartial);
@@ -5712,31 +5754,41 @@ public class MainActivity extends Activity {
                     + tr(" ယောက် ချိတ်ထားပါတယ်"));
         if (customerChips != null) {
             for (int i = 0; i < customerChips.length; i++) {
-                GradientDrawable bg = new GradientDrawable();
-                bg.setCornerRadius(dp(12));
-                bg.setColor(i == customerFilter ? BLUE : FIELD_BG);
-                customerChips[i].setBackground(bg);
+                customerChips[i].setBackground(i == customerFilter
+                        ? surface(BLUE, 999, 0)
+                        : surface(CARD, 999, LINE));
                 customerChips[i].setTextColor(
                         i == customerFilter ? Color.WHITE : MUTED);
             }
         }
         customerList.removeAllViews();
         int shown = 0;
+        int matched = 0;
         synchronized (allCustomers) {
             for (VoucherLogic.Client c : allCustomers) {
                 if (!c.present) continue;
                 if (customerFilter == 1 && (c.hasVoucher() || c.isBypassed()))
                     continue;
+                matched++;
+                if (shown >= 120) continue; // keep rendering fast
                 customerList.addView(customerCard(c));
                 shown++;
             }
+        }
+        if (matched > shown) {
+            TextView more = note(tr("နောက်ထပ် ") + (matched - shown)
+                    + tr(" ယောက် ရှိသေးပါတယ်။"));
+            more.setGravity(Gravity.CENTER);
+            more.setPadding(dp(12), dp(14), dp(12), dp(14));
+            customerList.addView(more);
         }
         if (shown == 0) {
             TextView empty = note(allCustomers.isEmpty()
                     ? tr("ဖောက်သည်စာရင်း မကြည့်ရသေးပါ။ ⟳ နှိပ်ပါ။")
                     : tr("ဒီအမျိုးအစားထဲမှာ ဖောက်သည် မရှိပါ။"));
             empty.setGravity(Gravity.CENTER);
-            empty.setPadding(dp(12), dp(20), dp(12), dp(20));
+            empty.setPadding(dp(16), dp(24), dp(16), dp(24));
+            empty.setBackground(surface(CARD, 18, LINE));
             customerList.addView(empty);
         }
     }
@@ -5831,25 +5883,18 @@ public class MainActivity extends Activity {
         LinearLayout cardLayout = new LinearLayout(this);
         cardLayout.setOrientation(LinearLayout.HORIZONTAL);
         cardLayout.setGravity(Gravity.CENTER_VERTICAL);
-        cardLayout.setPadding(dp(10), dp(8), dp(10), dp(8));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(CARD);
-        bg.setCornerRadius(dp(16));
-        bg.setStroke(dp(1), LINE);
-        cardLayout.setBackground(bg);
-        cardLayout.setElevation(dp(2));
+        cardLayout.setPadding(dp(14), dp(12), dp(14), dp(12));
+        cardLayout.setBackground(surface(CARD, 18, LINE));
+        cardLayout.setElevation(dp(1));
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         cardLp.setMargins(0, 0, 0, dp(8));
         cardLayout.setLayoutParams(cardLp);
-        TextView icon = text("📶", 17, Color.WHITE, true);
+        TextView icon = text("◉", 16, BLUE, true);
         icon.setGravity(Gravity.CENTER);
-        GradientDrawable iconBg = new GradientDrawable();
-        iconBg.setColor(BLUE);
-        iconBg.setCornerRadius(dp(12));
-        icon.setBackground(iconBg);
-        icon.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
+        icon.setBackground(surface(SKY, 13, 0));
+        icon.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
         cardLayout.addView(icon);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -5982,19 +6027,38 @@ public class MainActivity extends Activity {
         });
     }
 
+    /** RouterOS reuses .id values after deletions, so a cached id
+     *  from a stale list can point at a different customer. Always
+     *  re-query by MAC immediately before acting. */
+    private String freshIdByMac(MikroTikClient client, String cmd,
+            String mac) throws Exception {
+        if (mac == null || mac.isEmpty()) return "";
+        for (Map<String, String> r : query(client, cmd,
+                "?mac-address=" + mac)) {
+            if (mac.equalsIgnoreCase(
+                    r.getOrDefault("mac-address", "")))
+                return r.getOrDefault(".id", "");
+        }
+        return "";
+    }
+
     private void kickClient(MikroTikClient client, VoucherLogic.Client c)
             throws Exception {
-        if (!c.activeId.isEmpty())
-            client.command("/ip/hotspot/active/remove", "=.id=" + c.activeId);
-        else if (!c.mac.isEmpty()) {
+        if (!c.mac.isEmpty()) {
             for (Map<String, String> r : query(client,
                     "/ip/hotspot/active/print", "?mac-address=" + c.mac))
-                client.command("/ip/hotspot/active/remove",
-                        "=.id=" + r.get(".id"));
+                if (c.mac.equalsIgnoreCase(
+                        r.getOrDefault("mac-address", "")))
+                    client.command("/ip/hotspot/active/remove",
+                            "=.id=" + r.get(".id"));
+        } else if (!c.user.isEmpty()) {
+            removeSessionsForUser(client, c.user);
         }
-        if (!c.hostId.isEmpty()) {
+        String hostId = freshIdByMac(client,
+                "/ip/hotspot/host/print", c.mac);
+        if (!hostId.isEmpty()) {
             try {
-                client.command("/ip/hotspot/host/remove", "=.id=" + c.hostId);
+                client.command("/ip/hotspot/host/remove", "=.id=" + hostId);
             } catch (Exception ignored) { }
         }
         // Remove MAC/user cookie so kick cannot auto-login again.
@@ -6007,27 +6071,36 @@ public class MainActivity extends Activity {
         if (!c.user.isEmpty()) removeSessionsForUser(client, c.user);
     }
 
-    private void requireOwnBinding(MikroTikClient client, String id)
-            throws Exception {
+    private void requireOwnBinding(MikroTikClient client, String id,
+            String mac) throws Exception {
         for (Map<String, String> r : query(client,
                 "/ip/hotspot/ip-binding/print")) {
             if (id.equals(r.get(".id"))) {
+                if (mac != null && !mac.isEmpty()
+                        && !mac.equalsIgnoreCase(
+                                r.getOrDefault("mac-address", "")))
+                    throw new Exception(tr("ဒီ device က စာရင်းထဲကနဲ့ "
+                            + "မတူတော့ပါ။ ⟳ နှိပ်ပြီး ပြန်ကြည့်ပါ။"));
                 if (!"MobileMaster".equals(r.getOrDefault("comment", "")))
                     throw new Exception(tr("ဒါက PtP/CPE စတဲ့ အခြေခံစနစ် ")
                             + tr("binding ဖြစ်လို့ app က မပြင်/မဖျက်ပါ။"));
                 return;
             }
         }
+        throw new Exception(tr("ဒီ device ကို Router မှာ မတွေ့ပါ။ "
+                + "⟳ နှိပ်ပြီး ပြန်ကြည့်ပါ။"));
     }
 
     private void setBinding(MikroTikClient client, VoucherLogic.Client c,
                             String type) throws Exception {
         if (c.mac.isEmpty())
             throw new Exception(tr("MAC address မသိလို့ လုပ်မရပါ"));
-        if (!c.bindingId.isEmpty()) {
-            requireOwnBinding(client, c.bindingId);
+        String freshBinding = freshIdByMac(client,
+                "/ip/hotspot/ip-binding/print", c.mac);
+        if (!freshBinding.isEmpty()) {
+            requireOwnBinding(client, freshBinding, c.mac);
             client.command("/ip/hotspot/ip-binding/set",
-                    "=.id=" + c.bindingId, "=type=" + type,
+                    "=.id=" + freshBinding, "=type=" + type,
                     "=disabled=no", "=comment=MobileMaster");
         } else {
             client.command(VoucherLogic.bindingAddArgs(c.mac, type,
@@ -6037,15 +6110,10 @@ public class MainActivity extends Activity {
 
     private void removeBinding(MikroTikClient client, VoucherLogic.Client c)
             throws Exception {
-        String id = c.bindingId;
-        if (id.isEmpty() && !c.mac.isEmpty()) {
-            List<Map<String, String>> rows = query(client,
-                    "/ip/hotspot/ip-binding/print",
-                    "?mac-address=" + c.mac);
-            if (!rows.isEmpty()) id = rows.get(0).get(".id");
-        }
-        if (id != null && !id.isEmpty()) {
-            requireOwnBinding(client, id);
+        String id = freshIdByMac(client,
+                "/ip/hotspot/ip-binding/print", c.mac);
+        if (!id.isEmpty()) {
+            requireOwnBinding(client, id, c.mac);
             client.command("/ip/hotspot/ip-binding/remove", "=.id=" + id);
         }
     }
@@ -6083,13 +6151,24 @@ public class MainActivity extends Activity {
                         return;
                     }
                     withClient(tr("Speed ကန့်သတ်နေပါတယ်"), client -> {
+                        // Fresh queue id by our MM-<ip> name; a cached
+                        // .id may have been reused by another queue.
+                        String freshQueue = "";
+                        if (!c.ip.trim().isEmpty()) {
+                            for (Map<String, String> r : query(client,
+                                    "/queue/simple/print",
+                                    "?name=MM-" + c.ip.trim()))
+                                if (("MM-" + c.ip.trim()).equals(
+                                        r.getOrDefault("name", "")))
+                                    freshQueue = r.getOrDefault(".id", "");
+                        }
                         if (dn == 0 && upv == 0) {
-                            if (!c.queueId.isEmpty())
+                            if (!freshQueue.isEmpty())
                                 client.command("/queue/simple/remove",
-                                        "=.id=" + c.queueId);
-                        } else if (!c.queueId.isEmpty()) {
+                                        "=.id=" + freshQueue);
+                        } else if (!freshQueue.isEmpty()) {
                             client.command(VoucherLogic.speedQueueSetArgs(
-                                    c.queueId, dn, upv));
+                                    freshQueue, dn, upv));
                         } else {
                             makeLeaseStatic(client, c);
                             client.command(VoucherLogic.speedQueueAddArgs(
@@ -6198,6 +6277,7 @@ public class MainActivity extends Activity {
                 .setPositiveButton(darkMode ? tr("အလင်း ပြောင်းမယ်") : tr("အမှောင် ပြောင်းမယ်"),
                         (d, w) -> {
                             prefs().edit().putBoolean("dark_mode", !darkMode)
+                                    .putInt("return_page", 4)
                                     .apply();
                             recreate();
                         })
@@ -6205,8 +6285,9 @@ public class MainActivity extends Activity {
     }
 
     private TextView sectionLabel(String s) {
-        TextView t = text(s, 13, BLUE, true);
-        t.setPadding(0, dp(12), 0, dp(2));
+        TextView t = text(s, 12, BLUE, true);
+        t.setPadding(0, dp(14), 0, dp(2));
+        t.setLetterSpacing(0.04f);
         return t;
     }
 
@@ -6214,19 +6295,15 @@ public class MainActivity extends Activity {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
         c.setGravity(Gravity.CENTER);
-        c.setPadding(dp(6), dp(4), dp(6), dp(4));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor((color & 0x00FFFFFF) | 0x2E000000);
-        bg.setCornerRadius(dp(14));
-        
-        c.setBackground(bg);
-        c.setElevation(dp(2));
+        c.setPadding(dp(6), dp(8), dp(6), dp(8));
+        c.setBackground(surface(CARD, 16, LINE));
+        c.setElevation(dp(1));
         c.setLayoutParams(new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView num = text("0", 16, color, true);
+        TextView num = text("0", 18, NAVY, true);
         num.setGravity(Gravity.CENTER);
         c.addView(num);
-        TextView lab = text(label, 12, MUTED, true);
+        TextView lab = text(label, 11, MUTED, true);
         lab.setGravity(Gravity.CENTER);
         c.addView(lab);
         parent.addView(c);
@@ -6268,9 +6345,29 @@ public class MainActivity extends Activity {
         prefs().edit().putString("sales_ledger", ledger.serialize()).commit();
     }
 
+    private long lastSalesFingerprint = Long.MIN_VALUE;
+
     /** Value of vouchers this router sold today / this month. */
     private void updateSales() {
         if (salesToday == null) return;
+        // Render/search keystrokes call this via updateCounts();
+        // skip the ledger deserialize/commit when nothing changed.
+        long fingerprint = printedCodes().size() * 31L
+                + java.util.Calendar.getInstance()
+                        .get(java.util.Calendar.DAY_OF_YEAR);
+        synchronized (allVouchers) {
+            fingerprint = fingerprint * 31 + allVouchers.size();
+            for (Map<String, String> r : allVouchers) {
+                fingerprint = fingerprint * 31
+                        + r.getOrDefault("name", "").hashCode();
+                fingerprint += VoucherLogic.parseLong(
+                        r.getOrDefault("bytes-in", "0"));
+                fingerprint += VoucherLogic.durationSeconds(
+                        r.getOrDefault("uptime", ""));
+            }
+        }
+        if (fingerprint == lastSalesFingerprint) return;
+        lastSalesFingerprint = fingerprint;
         java.util.Calendar c = java.util.Calendar.getInstance();
         c.set(java.util.Calendar.HOUR_OF_DAY, 0);
         c.set(java.util.Calendar.MINUTE, 0);
@@ -6281,6 +6378,7 @@ public class MainActivity extends Activity {
         long month = c.getTimeInMillis();
         final String routerId = salesRouterId();
         SalesLedger ledger = salesLedger();
+        int ledgerBefore = ledger.size();
         java.util.Set<String> printed = printedCodes();
         synchronized (allVouchers) {
             for (Map<String, String> r : allVouchers) {
@@ -6320,7 +6418,7 @@ public class MainActivity extends Activity {
                 }
             }
         }
-        saveSalesLedger(ledger);
+        if (ledger.size() != ledgerBefore) saveSalesLedger(ledger);
         long todaySum = 0, monthSum = 0, voucherBytes = 0;
         int todayCount = 0, monthCount = 0;
         synchronized (allVouchers) {
@@ -6573,14 +6671,15 @@ public class MainActivity extends Activity {
     private void updateStarlinkCard() {
         if (starText == null) return;
         SharedPreferences sp = getSharedPreferences("starlink", MODE_PRIVATE);
-        float cap = sp.getFloat("capTb", 5f);
+        float capRaw = sp.getFloat("capTb", 5f);
+        float cap = (capRaw > 0 && !Float.isNaN(capRaw)) ? capRaw : 5f;
         double used = sp.getLong("total", 0) / 1e12;
         java.util.Calendar next = cycleStart(sp.getInt("day", 1));
         next.add(java.util.Calendar.MONTH, 1);
         long left = Math.max(1, (next.getTimeInMillis() - System.currentTimeMillis())
                 / 86400000L);
         double perDay = Math.max(0, cap - used) * 1000 / left;
-        java.util.Calendar cycStart = cycleStart(sp.getInt("day", 13));
+        java.util.Calendar cycStart = cycleStart(sp.getInt("day", 1));
         double elapsed = (double) (System.currentTimeMillis()
                 - cycStart.getTimeInMillis())
                 / Math.max(1L, next.getTimeInMillis()
@@ -7082,7 +7181,8 @@ public class MainActivity extends Activity {
                 } else {
                     int fails = prefs().getInt("pin_fails", 0) + 1;
                     long wait = fails >= 5
-                            ? Math.min(300000L, 30000L << (fails - 5)) : 0;
+                            ? Math.min(300000L,
+                                    30000L << Math.min(4, fails - 5)) : 0;
                     prefs().edit().putInt("pin_fails", fails)
                             .putLong("pin_lock_until",
                                     System.currentTimeMillis() + wait)
@@ -7105,8 +7205,15 @@ public class MainActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(18), dp(6), dp(18), 0);
+        final String existingPin = prefs().getString("pin_enc", "");
         box.addView(note(tr("PIN အသစ် နှစ်ခါ ထည့်ပါ (အနည်းဆုံး ၄ လုံး)။ ")
                 + tr("နှစ်ကွက်လုံး ဗလာထားရင် PIN ပိတ်ပါမယ်။")));
+        EditText e0 = field("", InputType.TYPE_CLASS_NUMBER
+                | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        if (!existingPin.isEmpty()) {
+            box.addView(label(tr("PIN အဟောင်း")));
+            box.addView(e0);
+        }
         EditText e1 = field("", InputType.TYPE_CLASS_NUMBER
                 | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         EditText e2 = field("", InputType.TYPE_CLASS_NUMBER
@@ -7121,9 +7228,22 @@ public class MainActivity extends Activity {
                         toast(tr("PIN နှစ်ခု မတူပါ။ ပြန်ထည့်ပါ။"));
                         return;
                     }
-                    if (!p1.isEmpty() && p1.length() < 4) {
-                        toast(tr("PIN အနည်းဆုံး ၄ လုံး ထည့်ပါ။"));
+                    if (!p1.isEmpty() && (p1.length() < 4
+                            || p1.length() > 12)) {
+                        toast(tr("PIN ၄ လုံးမှ ၁၂ လုံးအတွင်း ထည့်ပါ။"));
                         return;
+                    }
+                    if (!existingPin.isEmpty()) {
+                        try {
+                            if (!SecretStore.decrypt(existingPin)
+                                    .equals(e0.getText().toString())) {
+                                toast(tr("PIN အဟောင်း မှားနေပါတယ်။"));
+                                return;
+                            }
+                        } catch (Exception ex) {
+                            toast(tr("PIN စစ်မရပါ"));
+                            return;
+                        }
                     }
                     try {
                         prefs().edit().putString("pin_enc",
@@ -7516,8 +7636,9 @@ public class MainActivity extends Activity {
 
     /** Small group header above a settings card (v4.0 grouping). */
     private TextView groupHeader(String title) {
-        TextView t = text(title, 13, MUTED, true);
-        t.setPadding(dp(2), dp(12), 0, dp(5));
+        TextView t = text(title, 12, BLUE, true);
+        t.setPadding(dp(2), dp(16), 0, dp(6));
+        t.setLetterSpacing(0.05f);
         return t;
     }
 
@@ -7526,8 +7647,8 @@ public class MainActivity extends Activity {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(0, dp(9), 0, dp(9));
-        r.setMinimumHeight(dp(52));
+        r.setPadding(0, dp(8), 0, dp(8));
+        r.setMinimumHeight(dp(56));
         r.setClickable(true);
         // Crash guard: no Settings tap may exit the app (v3.5).
         r.setOnClickListener(v -> {
@@ -7537,17 +7658,15 @@ public class MainActivity extends Activity {
                 settingsError(title, e);
             }
         });
-        TextView icon = text(iconText, 15, Color.WHITE, false);
+        boolean danger = title.equals("Shutdown");
+        TextView icon = text(iconText, 15, danger ? RED : BLUE, true);
         icon.setGravity(Gravity.CENTER);
-        GradientDrawable iconBg = new GradientDrawable();
-        iconBg.setColor(color);
-        iconBg.setShape(GradientDrawable.OVAL);
-        icon.setBackground(iconBg);
-        icon.setLayoutParams(new LinearLayout.LayoutParams(dp(34), dp(34)));
+        icon.setBackground(surface(danger ? tint(RED, 26) : SKY, 11, 0));
+        icon.setLayoutParams(new LinearLayout.LayoutParams(dp(38), dp(38)));
         r.addView(icon);
         TextView t = text(title, 14,
-                title.equals("Shutdown") ? RED : NAVY, false);
-        t.setPadding(dp(10), 0, 0, 0);
+                title.equals("Shutdown") ? RED : TEXT, false);
+        t.setPadding(dp(12), 0, 0, 0);
         t.setLayoutParams(new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         r.addView(t);
@@ -8312,8 +8431,10 @@ public class MainActivity extends Activity {
             height += layout.getHeight() + lineGap;
         }
         height += pad;
+        // Black-on-white receipt: RGB_565 halves bitmap memory for
+        // large print batches (500 pages) vs ARGB_8888.
         Bitmap bmp = Bitmap.createBitmap(width, height,
-                Bitmap.Config.ARGB_8888);
+                Bitmap.Config.RGB_565);
         Canvas canvas = new Canvas(bmp);
         canvas.drawColor(Color.WHITE);
         Paint dash = new Paint();
