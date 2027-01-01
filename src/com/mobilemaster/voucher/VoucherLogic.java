@@ -892,6 +892,54 @@ final class ResyncLogic {
         return sb.toString();
     }
 
+    /**
+     * Split CSV text into numbered parts, each shorter than
+     * maxChars, for chat apps with a character limit (Manus
+     * 3000; the full list was 21745). Header repeats in every
+     * part. Fallback only — file share is the main route (v7.6).
+     */
+    public static java.util.List<String> chunkText(String csv,
+                                                   int maxChars) {
+        java.util.List<String> parts = new java.util.ArrayList<>();
+        if (csv == null || csv.isEmpty()) return parts;
+        int limit = Math.max(200, maxChars);
+        String[] lines = csv.split("\n", -1);
+        String header = lines.length > 0 ? lines[0] : "";
+        // Reserve room for the "part i/n" title line.
+        int budget = limit - 24;
+        java.util.List<String> bodies = new java.util.ArrayList<>();
+        StringBuilder cur = new StringBuilder(header);
+        for (int i = 1; i < lines.length; i++) {
+            String line = lines[i];
+            // A single over-long line is hard-split.
+            while (line.length() > budget - header.length() - 1) {
+                int room = budget - cur.length() - 1;
+                if (room <= 0) {
+                    bodies.add(cur.toString());
+                    cur = new StringBuilder(header);
+                    continue;
+                }
+                cur.append("\n").append(line, 0, room);
+                line = line.substring(room);
+                bodies.add(cur.toString());
+                cur = new StringBuilder(header);
+            }
+            if (cur.length() + 1 + line.length() > budget
+                    && cur.length() > header.length()) {
+                bodies.add(cur.toString());
+                cur = new StringBuilder(header);
+            }
+            cur.append("\n").append(line);
+        }
+        if (cur.length() > header.length() || bodies.isEmpty())
+            bodies.add(cur.toString());
+        int total = bodies.size();
+        for (int i = 0; i < total; i++)
+            parts.add("\u1021\u1015\u102d\u102f\u1004\u103a\u1038 "
+                    + (i + 1) + "/" + total + "\n" + bodies.get(i));
+        return parts;
+    }
+
     /** Only the codes the owner ticked — never send-all. */
     public static List<LocalCode> selectedOnly(
             List<LocalCode> items, Set<String> selectedCodes) {

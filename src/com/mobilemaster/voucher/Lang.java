@@ -103,6 +103,11 @@ final class Lang {
         put("📤 စာရင်း ပို့မယ်", "📤 Send list");
         put("ဒီစာရင်းထဲမှာ သုံးလို့ရတဲ့ code အစစ်တွေ ပါပါတယ်။\nManus ကိုပဲ ပို့ပါ။ တခြားသူကို မပို့ပါနဲ့။", "This list contains real usable codes.\nSend it only to Manus. Do not send it to anyone else.");
         put("Router မှာ မရှိတဲ့ code စာရင်း", "Codes missing on router list");
+        put("အပိုင်းလိုက် ပို့မယ်", "Send in parts");
+        put(" — file တွဲထားပါတယ်", " — file attached");
+        put("အပိုင်း", "Part");
+        put("ဒီအပိုင်းကို ပို့ပြီးရင် နောက်အပိုင်း ပေါ်လာပါမယ်။", "After sending this part, the next part will appear.");
+        put("ဒီအပိုင်း ပို့မယ်", "Send this part");
         put("Starlink %.2f/%.1f TB", "Starlink %.2f/%.1f TB");
         put("%.0f%% သုံးပြီး  •  %.0f GB/နေ့  •  %d ရက်ကျန်", "%.0f%% used  •  %.0f GB/day  •  %d days left");
         put("ဘောက်ချာ စစ်ဆေးမှု", "Voucher verification");

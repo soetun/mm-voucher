@@ -1429,6 +1429,50 @@ public class UnitTest {
             }
         }
         System.out.println("v7.5 resync hints/warning/share OK");
+        // v7.6 chunking: every part under the chat limit.
+        StringBuilder big = new StringBuilder(
+                "code,plan,created_date,printed,sale_record,batch");
+        for (int i = 0; i < 407; i++)
+            big.append("\n").append(100000 + i)
+               .append(",2000,2026-12-31,yes,yes,2026-12-31");
+        java.util.List<String> csvParts =
+                ResyncLogic.chunkText(big.toString(), 2500);
+        if (csvParts.size() < 5)
+            throw new AssertionError("v7.6 chunk count " + csvParts.size());
+        int chunkedRows = 0;
+        for (int i = 0; i < csvParts.size(); i++) {
+            String part = csvParts.get(i);
+            if (part.length() >= 2500)
+                throw new AssertionError("v7.6 part too long "
+                        + part.length());
+            if (!part.startsWith("\u1021\u1015\u102d\u102f"
+                    + "\u1004\u103a\u1038 " + (i + 1) + "/"
+                    + csvParts.size() + "\ncode,plan,"))
+                throw new AssertionError("v7.6 part header: "
+                        + part.substring(0, 40));
+            chunkedRows += part.split("\n").length - 2;
+        }
+        if (chunkedRows != 407)
+            throw new AssertionError("v7.6 chunked rows " + chunkedRows);
+        if (!ResyncLogic.chunkText("", 2500).isEmpty()
+                || ResyncLogic.chunkText("a,b\n1,2", 2500).size() != 1)
+            throw new AssertionError("v7.6 chunk edge");
+        String[] en76 = {
+            "အပိုင်းလိုက် ပို့မယ်", " — file တွဲထားပါတယ်", "အပိုင်း",
+            "ဒီအပိုင်းကို ပို့ပြီးရင် နောက်အပိုင်း ပေါ်လာပါမယ်။",
+            "ဒီအပိုင်း ပို့မယ်",
+        };
+        for (String sample : en76) {
+            String en = Lang.tr(sample, true);
+            for (int i = 0; i < en.length(); i++) {
+                char ech = en.charAt(i);
+                if (ech >= '\u1000' && ech <= '\u109F')
+                    throw new AssertionError(
+                            "v7.6 english leftover: " + en);
+            }
+        }
+        System.out.println("v7.6 csv chunking OK (" + csvParts.size()
+                + " parts)");
         System.out.println("UNIT TESTS PASS");
     }
 }

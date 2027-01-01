@@ -5131,14 +5131,21 @@ public class MainActivity extends Activity {
                                 planByCode, printed,
                                 ledgerPlan == null ? null
                                         : ledgerPlan.keySet());
-                        Intent send = new Intent(Intent.ACTION_SEND);
-                        send.setType("text/plain");
-                        send.putExtra(Intent.EXTRA_SUBJECT,
-                                tr("Router မှာ မရှိတဲ့ code စာရင်း")
-                                        + " (" + recent.size() + ")");
-                        send.putExtra(Intent.EXTRA_TEXT, csv);
-                        startActivity(Intent.createChooser(send,
-                                tr("📤 စာရင်း ပို့မယ်")));
+                        shareMissingCsvFile(csv, recent.size());
+                    })
+                    .setNeutralButton(tr("အပိုင်းလိုက် ပို့မယ်"),
+                            (d, w) -> {
+                        Map<String, String> planByCode =
+                                new HashMap<>();
+                        for (Map.Entry<String, Pkg> e
+                                : assigned.entrySet())
+                            planByCode.put(e.getKey(),
+                                    e.getValue().profile);
+                        String csv = ResyncLogic.exportCsv(recent,
+                                planByCode, printed,
+                                ledgerPlan == null ? null
+                                        : ledgerPlan.keySet());
+                        shareMissingCsvParts(csv, 0);
                     })
                     .setNegativeButton(tr("မလုပ်တော့ပါ"), null)
                     .show();
@@ -7735,6 +7742,76 @@ public class MainActivity extends Activity {
         dlg().setTitle(day + "  •  " + list.size() + tr(" ကုဒ်  •  ") + gbText(sum))
                 .setMessage(sb.length() == 0 ? tr("မရှိပါ") : sb.toString())
                 .setPositiveButton(tr("ပိတ်မယ်"), null).show();
+    }
+
+    /**
+     * Share the missing-code list as a real .csv FILE (v7.6).
+     * Text body was 21745 chars — over the Manus 3000 limit.
+     * Falls back to numbered text parts if file share fails.
+     */
+    private void shareMissingCsvFile(String csv, int count) {
+        try {
+            java.io.File dir = new java.io.File(getCacheDir(),
+                    "shared");
+            if (!dir.exists() && !dir.mkdirs())
+                throw new java.io.IOException("no shared dir");
+            java.io.File f = new java.io.File(dir,
+                    CsvFileProvider.FILE_NAME);
+            try (java.io.FileOutputStream out =
+                         new java.io.FileOutputStream(f)) {
+                out.write(csv.getBytes(
+                        java.nio.charset.StandardCharsets.UTF_8));
+            }
+            Uri uri = Uri.parse("content://"
+                    + CsvFileProvider.AUTHORITY + "/"
+                    + CsvFileProvider.FILE_NAME);
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("text/csv");
+            send.putExtra(Intent.EXTRA_STREAM, uri);
+            send.putExtra(Intent.EXTRA_SUBJECT,
+                    tr("Router မှာ မရှိတဲ့ code စာရင်း")
+                            + " (" + count + ")");
+            send.putExtra(Intent.EXTRA_TEXT,
+                    tr("Router မှာ မရှိတဲ့ code စာရင်း")
+                            + " (" + myNum(count) + tr(" ခု)")
+                            + tr(" — file တွဲထားပါတယ်"));
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            send.setClipData(ClipData.newRawUri(
+                    CsvFileProvider.FILE_NAME, uri));
+            startActivity(Intent.createChooser(send,
+                    tr("📤 စာရင်း ပို့မယ်")));
+        } catch (Exception e) {
+            shareMissingCsvParts(csv, 0);
+        }
+    }
+
+    /** Fallback: one numbered part (<2500 chars) at a time. */
+    private void shareMissingCsvParts(String csv, int index) {
+        java.util.List<String> parts =
+                ResyncLogic.chunkText(csv, 2500);
+        if (parts.isEmpty() || index >= parts.size()) return;
+        String title = tr("အပိုင်း") + " " + myNum(index + 1)
+                + "/" + myNum(parts.size());
+        dlg().setTitle(title)
+                .setMessage(tr("ဒီအပိုင်းကို ပို့ပြီးရင် "
+                        + "နောက်အပိုင်း ပေါ်လာပါမယ်။"))
+                .setPositiveButton(tr("ဒီအပိုင်း ပို့မယ်"),
+                        (d, w) -> {
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType("text/plain");
+                    send.putExtra(Intent.EXTRA_SUBJECT, title);
+                    send.putExtra(Intent.EXTRA_TEXT,
+                            parts.get(index));
+                    try {
+                        startActivity(Intent.createChooser(send,
+                                title));
+                    } catch (Exception ignored) {
+                    }
+                    if (index + 1 < parts.size())
+                        shareMissingCsvParts(csv, index + 1);
+                })
+                .setNegativeButton(tr("မလုပ်တော့ပါ"), null)
+                .show();
     }
 
     private void shareSalesCsv() {
