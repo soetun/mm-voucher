@@ -771,12 +771,10 @@ public class MainActivity extends Activity {
         starHead.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout starCol = column();
         starText = text("", 13, NAVY, true);
-        starText.setSingleLine(true);
-        starText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        starText.setMaxLines(2);
         starCol.addView(starText);
         starSub = text("", 11, MUTED, false);
-        starSub.setSingleLine(true);
-        starSub.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        starSub.setMaxLines(2);
         starCol.addView(starSub);
         starHead.addView(starCol);
         Button dailyBtn = outlineButton(tr("ရက်စွဲ ›"), BLUE);
@@ -798,8 +796,7 @@ public class MainActivity extends Activity {
                 android.graphics.PorterDuff.Mode.SRC_IN);
         starCard.addView(starBar);
         pointText = text("", 11, MUTED, false);
-        pointText.setSingleLine(true);
-        pointText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        pointText.setMaxLines(2);
         pointText.setPadding(0, dp(2), 0, 0);
         pointText.setClickable(true);
         pointText.setOnClickListener(v -> pointsDialog());
@@ -1146,7 +1143,7 @@ public class MainActivity extends Activity {
         pages[2].addView(legacyExpBtn);
         pages[2].addView(spacer(6));
         Button resyncBtn = outlineButton(
-                tr("🔄  Gateway မှာ မရှိတဲ့ code တွေ ပြန်ပို့မယ်"), TEAL);
+                tr("🔄  Router မှာ မရှိတဲ့ code စစ်မယ်"), TEAL);
         resyncBtn.setOnClickListener(v -> resyncMissingDialog());
         pages[2].addView(resyncBtn);
         pages[2].addView(spacer(6));
@@ -4997,7 +4994,7 @@ public class MainActivity extends Activity {
      * plan — never guessed. Nothing is ever deleted here.
      */
     private void resyncMissingDialog() {
-        withClient(tr("Gateway မှာ မရှိတဲ့ code စစ်နေပါတယ်"), client -> {
+        withClient(tr("Router မှာ မရှိတဲ့ code စစ်နေပါတယ်"), client -> {
             List<Map<String, String>> rows = query(client,
                     "/ip/hotspot/user/print",
                     "=.proplist=name,profile");
@@ -5034,102 +5031,177 @@ public class MainActivity extends Activity {
         });
     }
 
-    private String codeListText(List<ResyncLogic.LocalCode> items,
-                                Map<String, String> ledgerPlan,
-                                boolean withPlan) {
-        StringBuilder sb = new StringBuilder();
-        int shown = Math.min(items.size(), 25);
-        for (int i = 0; i < shown; i++) {
-            ResyncLogic.LocalCode c = items.get(i);
-            sb.append("• ").append(c.code);
-            if (withPlan) {
-                Pkg p = pkgForLocal(c, ledgerPlan);
-                if (p != null) sb.append("  —  ").append(planSummary(p));
-            }
-            sb.append("\n");
-        }
-        if (items.size() > shown)
-            sb.append(tr("… နောက်ထပ် "))
-                    .append(items.size() - shown).append(tr(" ခု\n"));
-        return sb.toString();
-    }
-
+    /**
+     * v7.3: one clear screen — big count, each code large, plan
+     * shown when known, a plan picker under each unknown code,
+     * one "same plan for all" picker, and one big send button
+     * that stays off until every code has a plan. Plain words
+     * only (Router, not gateway/sync); plan is never guessed.
+     */
     private void showResyncDialog(
             List<ResyncLogic.LocalCode> known,
             List<ResyncLogic.LocalCode> unknown,
             Map<String, String> ledgerPlan) {
-        if (known.isEmpty() && unknown.isEmpty()) {
-            infoDialog(tr("🔄 ပြန်ပို့စရာ မရှိပါ"),
-                    tr("ထုတ်ထားတဲ့ code အားလုံး Gateway ထဲမှာ ရှိပါတယ်။"));
+        List<ResyncLogic.LocalCode> missing = new ArrayList<>(known);
+        missing.addAll(unknown);
+        if (missing.isEmpty()) {
+            infoDialog(tr("Router မှာ မရှိတဲ့ code မရှိပါ ✅"),
+                    tr("ထုတ်ထားတဲ့ code အားလုံး Router ထဲမှာ ရှိပါတယ်။"));
             return;
         }
-        StringBuilder msg = new StringBuilder();
-        if (!known.isEmpty()) {
-            msg.append(tr("Gateway မှာ မရှိတဲ့ code "))
-                    .append(known.size())
-                    .append(tr(" ခု တွေ့ပါတယ်။ မူလပလန်အတိုင်း ပြန်ပို့နိုင်ပါတယ် —\n"));
-            msg.append(codeListText(known, ledgerPlan, true));
-        }
-        if (!unknown.isEmpty()) {
-            if (msg.length() > 0) msg.append("\n");
-            msg.append(tr("ပလန် မသိတဲ့ code "))
-                    .append(unknown.size())
-                    .append(tr(" ခု — ခန့်မှန်းပြီး မပို့ပါ။ ပလန်ရွေးပေးမှ ပို့ပါမယ် —\n"));
-            msg.append(codeListText(unknown, ledgerPlan, false));
-        }
-        AlertDialog.Builder b = dlg()
-                .setTitle(tr("🔄 Gateway မှာ မရှိတဲ့ code တွေ"))
-                .setMessage(msg.toString())
-                .setNegativeButton(tr("မလုပ်တော့ပါ"), null);
-        if (!known.isEmpty())
-            b.setPositiveButton(tr("ပြန်ပို့မယ်"),
-                    (d, w) -> doResync(known, null, ledgerPlan));
-        if (!unknown.isEmpty())
-            b.setNeutralButton(tr("ပလန်ရွေးပြီး ပို့မယ်"),
-                    (d, w) -> choosePlanForUnknown(unknown, ledgerPlan));
-        b.show();
-    }
+        Map<String, Pkg> assigned = new HashMap<>();
+        for (ResyncLogic.LocalCode c : known)
+            assigned.put(c.code, pkgForLocal(c, ledgerPlan));
 
-    /** Owner picks the plan for unknown-plan codes (never guessed). */
-    private void choosePlanForUnknown(
-            List<ResyncLogic.LocalCode> unknown,
-            Map<String, String> ledgerPlan) {
-        if (packages.isEmpty()) {
-            infoDialog(tr("ပလန် မရှိသေးပါ"),
-                    tr("ပလန် စာမျက်နှာမှာ အရင် ပလန် ဆောက်ပါ။"));
-            return;
-        }
-        String[] labels = new String[packages.size()];
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(6), dp(20), dp(16));
+        TextView count = text(tr("မရှိတဲ့ code — ") + myNum(missing.size())
+                + tr(" ခု"), 19, NAVY, true);
+        box.addView(count);
+        box.addView(spacer(4));
+        box.addView(text(tr("ဒီ code တွေ Router ထဲမှာ မရှိလို့ "
+                + "customer ထည့်လို့ မရတာပါ။"), 13, MUTED, false));
+        box.addView(spacer(10));
+
+        String[] planItems = new String[packages.size() + 1];
+        planItems[0] = tr("ပလန် ရွေးပါ");
         for (int i = 0; i < packages.size(); i++)
-            labels[i] = planSummary(packages.get(i));
-        dlg().setTitle(tr("ဒီ code တွေရဲ့ ပလန် ရွေးပါ"))
-                .setMessage(tr("ပလန် မသိတဲ့ code ") + unknown.size()
-                        + tr(" ခုလုံးကို ရွေးတဲ့ ပလန်နဲ့ ပို့ပါမယ်။ ")
-                        + tr("ပလန် မတူတဲ့ code တွေ ပါနေရင် မပို့ပါနဲ့။"))
-                .setSingleChoiceItems(labels, -1, (d, which) -> {
-                    d.dismiss();
-                    doResync(unknown, packages.get(which), ledgerPlan);
-                })
-                .setNegativeButton(tr("မလုပ်တော့ပါ"), null).show();
+            planItems[i + 1] = planSummary(packages.get(i));
+
+        Map<String, Spinner> pickers = new HashMap<>();
+        boolean[] applying = {false};
+        Button sendBtn = bigButton(tr("အားလုံး ပို့မယ်"), TEAL);
+        TextView hint = text("", 13, AMBER, true);
+        hint.setGravity(Gravity.CENTER);
+        hint.setPadding(0, dp(8), 0, dp(4));
+        Runnable refresh = () -> {
+            boolean ready = assigned.size() >= missing.size();
+            sendBtn.setEnabled(ready);
+            sendBtn.setAlpha(ready ? 1f : 0.45f);
+            hint.setText(ready ? tr("အဆင်သင့်ပါ — ပို့လို့ ရပါပြီ")
+                    : tr("ပလန် ရွေးပေးပါ"));
+            hint.setTextColor(ready ? TEAL : AMBER);
+        };
+
+        if (!unknown.isEmpty() && packages.isEmpty()) {
+            box.addView(text(tr("ပလန် မရှိသေးပါ — ပလန် စာမျက်နှာမှာ "
+                    + "အရင် ပလန် ဆောက်ပါ။"), 14, RED, true));
+            box.addView(spacer(10));
+        } else if (!unknown.isEmpty()) {
+            box.addView(text(tr("အားလုံးကို ဒီပလန်"), 14, NAVY, true));
+            box.addView(spacer(4));
+            Spinner allPicker = boxedSpinner(planItems);
+            allPicker.setOnItemSelectedListener(
+                    new AdapterView.OnItemSelectedListener() {
+                        public void onItemSelected(AdapterView<?> par,
+                                                   View v, int pos,
+                                                   long id) {
+                            if (applying[0] || pos <= 0) return;
+                            applying[0] = true;
+                            for (ResyncLogic.LocalCode c : unknown) {
+                                assigned.put(c.code,
+                                        packages.get(pos - 1));
+                                Spinner sp = pickers.get(c.code);
+                                if (sp != null) sp.setSelection(pos);
+                            }
+                            applying[0] = false;
+                            refresh.run();
+                        }
+                        public void onNothingSelected(AdapterView<?> par) { }
+                    });
+            box.addView(allPicker);
+            box.addView(spacer(12));
+        }
+
+        int shown = Math.min(missing.size(), 60);
+        for (int i = 0; i < shown; i++) {
+            ResyncLogic.LocalCode c = missing.get(i);
+            LinearLayout rowBox = new LinearLayout(this);
+            rowBox.setOrientation(LinearLayout.VERTICAL);
+            rowBox.setPadding(dp(14), dp(10), dp(14), dp(10));
+            rowBox.setBackground(surface(FIELD_BG, 14, LINE));
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            rlp.setMargins(0, 0, 0, dp(8));
+            rowBox.setLayoutParams(rlp);
+            TextView codeText = text(c.code, 17, NAVY, true);
+            codeText.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+            rowBox.addView(codeText);
+            Pkg knownPkg = assigned.get(c.code);
+            if (knownPkg != null) {
+                rowBox.addView(spacer(2));
+                rowBox.addView(text(tr("ပလန် — ")
+                        + planSummary(knownPkg), 13, MUTED, false));
+            } else if (!packages.isEmpty()) {
+                rowBox.addView(spacer(6));
+                Spinner picker = boxedSpinner(planItems);
+                pickers.put(c.code, picker);
+                picker.setOnItemSelectedListener(
+                        new AdapterView.OnItemSelectedListener() {
+                            public void onItemSelected(AdapterView<?> par,
+                                                       View v, int pos,
+                                                       long id) {
+                                if (applying[0]) return;
+                                if (pos <= 0) assigned.remove(c.code);
+                                else assigned.put(c.code,
+                                        packages.get(pos - 1));
+                                refresh.run();
+                            }
+                            public void onNothingSelected(
+                                    AdapterView<?> par) { }
+                        });
+                rowBox.addView(picker);
+            }
+            box.addView(rowBox);
+        }
+        if (missing.size() > shown)
+            box.addView(text(tr("… နောက်ထပ် ")
+                    + myNum(missing.size() - shown)
+                    + tr(" ခု — အပေါ်က “အားလုံးကို ဒီပလန်” နဲ့ ရွေးပါ"),
+                    13, MUTED, false));
+
+        box.addView(hint);
+        box.addView(sendBtn);
+        box.addView(spacer(8));
+        Button cancelBtn = outlineButton(tr("မလုပ်တော့ပါ"), MUTED);
+        box.addView(cancelBtn);
+
+        ScrollView sv = new ScrollView(this);
+        sv.addView(box);
+        AlertDialog dialog = dlg()
+                .setTitle(tr("Router မှာ မရှိတဲ့ code"))
+                .setView(sv).create();
+        sendBtn.setOnClickListener(v -> {
+            if (assigned.size() < missing.size()) return;
+            dialog.dismiss();
+            doResync(missing, new HashMap<>(assigned), ledgerPlan);
+        });
+        cancelBtn.setOnClickListener(v -> dialog.dismiss());
+        refresh.run();
+        dialog.show();
+        styleDialog(dialog);
     }
 
     /** Re-create missing codes on the gateway, verify each one. */
     private void doResync(List<ResyncLogic.LocalCode> items,
-                          Pkg assigned, Map<String, String> ledgerPlan) {
-        withClient(tr("မရှိတဲ့ code တွေ ပြန်ပို့နေပါတယ်"), client -> {
+                          Map<String, Pkg> assignedByCode,
+                          Map<String, String> ledgerPlan) {
+        withClient(tr("code တွေ ပို့နေပါတယ်"), client -> {
             ensureValiditySystem(client);
             int ok = 0, already = 0, failed = 0;
-            String firstFail = "";
+            List<String> failedCodes = new ArrayList<>();
             java.util.Set<String> ensured = new HashSet<>();
             String today = new SimpleDateFormat("yyyy-MM-dd HH:mm",
                     Locale.US).format(new Date());
             for (ResyncLogic.LocalCode c : items) {
-                Pkg pkg = assigned != null ? assigned
-                        : pkgForLocal(c, ledgerPlan);
+                Pkg pkg = assignedByCode == null ? null
+                        : assignedByCode.get(c.code);
+                if (pkg == null) pkg = pkgForLocal(c, ledgerPlan);
                 if (pkg == null) {
                     failed++;
-                    if (firstFail.isEmpty())
-                        firstFail = c.code + tr(" — ပလန် မသိပါ");
+                    failedCodes.add(c.code + tr(" — ပလန် မသိပါ"));
                     continue;
                 }
                 try {
@@ -5176,29 +5248,30 @@ public class MainActivity extends Activity {
                                 batch, pkg, ResyncLogic.VERIFIED);
                     } else {
                         failed++;
-                        if (firstFail.isEmpty())
-                            firstFail = c.code + " — " + mismatch;
+                        failedCodes.add(c.code + " — " + mismatch);
                     }
                 } catch (Exception e) {
                     failed++;
-                    if (firstFail.isEmpty())
-                        firstFail = c.code + " — " + e.getMessage();
+                    failedCodes.add(c.code + " — " + e.getMessage());
                 }
             }
             try { fetchVouchersQuiet(client); } catch (Exception ignored) { }
-            final int fOk = ok, fAlready = already, fFailed = failed;
-            final String fFirst = firstFail;
+            final int fOk = ok + already, fFailed = failed;
+            final List<String> fFailedCodes = failedCodes;
             ui.post(() -> {
                 StringBuilder msg = new StringBuilder();
-                msg.append(tr("✅ ပြန်ပို့ပြီးပါပြီ: ")).append(fOk)
-                        .append(tr(" ခု\n"));
-                if (fAlready > 0)
-                    msg.append(tr("ရှိပြီးသား: ")).append(fAlready)
-                            .append(tr(" ခု\n"));
-                if (fFailed > 0)
-                    msg.append(tr("❌ မရတာ: ")).append(fFailed)
-                            .append(tr(" ခု\n")).append(fFirst);
-                infoDialog(tr("🔄 ပြန်ပို့ပြီးပါပြီ"), msg.toString());
+                msg.append(tr("အောင်မြင် ")).append(myNum(fOk))
+                        .append(tr(" ခု ✅\n"));
+                msg.append(tr("မအောင် ")).append(myNum(fFailed))
+                        .append(tr(" ခု"));
+                int shownFail = Math.min(fFailedCodes.size(), 25);
+                for (int i = 0; i < shownFail; i++)
+                    msg.append("\n• ").append(fFailedCodes.get(i));
+                if (fFailedCodes.size() > shownFail)
+                    msg.append(tr("\n… နောက်ထပ် "))
+                            .append(myNum(fFailedCodes.size() - shownFail))
+                            .append(tr(" ခု"));
+                infoDialog(tr("ပို့ပြီးပါပြီ"), msg.toString());
             });
         });
     }
@@ -7032,10 +7105,10 @@ public class MainActivity extends Activity {
                 ? StarlinkLogic.factorPct(cap > 0 ? used / cap : 0, elapsed)
                 : 100;
         starText.setText(String.format(Locale.US,
-                tr("Starlink %.2f / %.1f TB (%.0f%%)"),
-                used, cap, used * 100 / cap));
+                tr("Starlink %.2f/%.1f TB"), used, cap));
         if (starSub != null) starSub.setText(String.format(Locale.US,
-                tr("တနေ့ %.0f GB  •  %d ရက်ကျန်"), perDay, left)
+                tr("%.0f%% သုံးပြီး  •  %.0f GB/နေ့  •  %d ရက်ကျန်"),
+                cap > 0 ? used * 100 / cap : 0, perDay, left)
                 + (factor < 100
                     ? tr("  •  Saver ") + factor + "%" : ""));
         starBar.setProgress((int) Math.min(1000, used * 1000 / cap));

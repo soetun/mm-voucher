@@ -1256,6 +1256,26 @@ public class UnitTest {
                         + enResync);
         }
         System.out.println("v7.2 resync OK");
+        // v7.3 clear resync screen strings translate fully.
+        String[] en73 = {
+            "🔄  Router မှာ မရှိတဲ့ code စစ်မယ်",
+            "Router မှာ မရှိတဲ့ code မရှိပါ ✅",
+            "မရှိတဲ့ code — 3 ခု",
+            "ဒီ code တွေ Router ထဲမှာ မရှိလို့ customer ထည့်လို့ မရတာပါ။",
+            "အားလုံးကို ဒီပလန်", "ပလန် ရွေးပါ", "ပလန် ရွေးပေးပါ",
+            "အဆင်သင့်ပါ — ပို့လို့ ရပါပြီ", "အားလုံး ပို့မယ်",
+            "အောင်မြင် 3 ခု ✅\nမအောင် 0 ခု", "ပို့ပြီးပါပြီ",
+            "%.0f%% သုံးပြီး  •  %.0f GB/နေ့  •  %d ရက်ကျန်",
+        };
+        for (String sample : en73) {
+            String en = Lang.tr(sample, true);
+            for (int i = 0; i < en.length(); i++) {
+                char ech = en.charAt(i);
+                if (ech >= '\u1000' && ech <= '\u109F')
+                    throw new AssertionError("v7.3 english leftover: " + en);
+            }
+        }
+        System.out.println("v7.3 clear resync OK");
         System.out.println("UNIT TESTS PASS");
     }
 }
