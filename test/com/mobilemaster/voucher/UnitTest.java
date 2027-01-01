@@ -1476,17 +1476,17 @@ public class UnitTest {
         // v7.7 sale filter: unsold = no sale-ledger record.
         java.util.List<ResyncLogic.LocalCode> saleItems =
                 java.util.Arrays.asList(hinted, sold, bare);
-        java.util.Set<String> ledger =
+        java.util.Set<String> ledger77 =
                 new java.util.HashSet<>(java.util.Arrays.asList("555555"));
-        if (ResyncLogic.filterBySale(saleItems, ledger,
+        if (ResyncLogic.filterBySale(saleItems, ledger77,
                     ResyncLogic.SALE_ALL).size() != 3
-                || ResyncLogic.filterBySale(saleItems, ledger,
+                || ResyncLogic.filterBySale(saleItems, ledger77,
                     ResyncLogic.SALE_UNSOLD).size() != 2
-                || ResyncLogic.filterBySale(saleItems, ledger,
+                || ResyncLogic.filterBySale(saleItems, ledger77,
                     ResyncLogic.SALE_SOLD).size() != 1
                 || ResyncLogic.filterBySale(saleItems, null,
                     ResyncLogic.SALE_UNSOLD).size() != 3
-                || !ResyncLogic.filterBySale(null, ledger,
+                || !ResyncLogic.filterBySale(null, ledger77,
                     ResyncLogic.SALE_UNSOLD).isEmpty())
             throw new AssertionError("v7.7 sale filter");
         String[] en77 = {
