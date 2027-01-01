@@ -1148,6 +1148,8 @@ public class UnitTest {
             "code က disabled ဖြစ်နေပါတယ်",
             "နောက်ထပ် 5 ယောက် ရှိသေးပါတယ်။",
             "ပုံမှန် အရွယ်အစား၊ ရှင်းရှင်းလင်းလင်း",
+            "စုစုပေါင်း ",
+            "တနေ့ %.0f GB  •  %d ရက်ကျန်",
         };
         for (String sample : enSamples) {
             String en = Lang.tr(sample, true);

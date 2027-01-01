@@ -457,7 +457,8 @@ public class MainActivity extends Activity {
     private Spinner planTypeSpinner, expirySpinner;
     private CheckBox macBindCheck;
     private TextView countPlan, countVoucher, countActive;
-    private TextView salesToday, salesMonth, salesNote, starText;
+    private TextView salesToday, salesMonth, salesNote, starText, starSub;
+    private boolean vouchersLoaded = false;
     private android.widget.ProgressBar starBar;
     private TextView pointText;
     private TextView savedRouterName, savedRouterStatus, savedRouterMeta;
@@ -577,7 +578,7 @@ public class MainActivity extends Activity {
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(dp(16), dp(10), dp(16), dp(6));
+        top.setPadding(dp(16), dp(6), dp(16), dp(2));
         TextView brandMark = text("MM", 13, Color.WHITE, true);
         brandMark.setGravity(Gravity.CENTER);
         GradientDrawable brandBg = new GradientDrawable();
@@ -586,7 +587,7 @@ public class MainActivity extends Activity {
         brandBg.setCornerRadius(dp(12));
         brandBg.setStroke(dp(1), GOLD);
         brandMark.setBackground(brandBg);
-        brandMark.setLayoutParams(new LinearLayout.LayoutParams(dp(42), dp(42)));
+        brandMark.setLayoutParams(new LinearLayout.LayoutParams(dp(38), dp(38)));
         top.addView(brandMark);
         LinearLayout titleCol = column();
         titleCol.setPadding(dp(11), 0, 0, 0);
@@ -601,7 +602,7 @@ public class MainActivity extends Activity {
         topRefresh.setTextSize(18);
         topRefresh.setMinWidth(0);
         topRefresh.setPadding(0, 0, 0, 0);
-        topRefresh.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
+        topRefresh.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
         topRefresh.setOnClickListener(v -> {
             if (currentPage == 0) fetchRouterInfo();
             else if (currentPage == 1) fetchPlansFromRouter();
@@ -618,7 +619,7 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(6), dp(16), dp(12));
+        root.setPadding(dp(16), dp(4), dp(16), dp(8));
         scroll.addView(root);
         shell.addView(scroll);
 
@@ -636,7 +637,7 @@ public class MainActivity extends Activity {
         // uptime live in the "အသေးစိတ်" dialog (still reachable).
         LinearLayout savedCard = new LinearLayout(this);
         savedCard.setOrientation(LinearLayout.VERTICAL);
-        savedCard.setPadding(dp(16), dp(12), dp(16), dp(12));
+        savedCard.setPadding(dp(14), dp(9), dp(14), dp(9));
         GradientDrawable savedBg = new GradientDrawable();
         savedBg.setOrientation(GradientDrawable.Orientation.TL_BR);
         savedBg.setColors(new int[]{BRAND, Color.rgb(9, 74, 84)});
@@ -653,7 +654,7 @@ public class MainActivity extends Activity {
         savedIconBg.setColor(Color.argb(55, 255, 255, 255));
         savedIconBg.setCornerRadius(dp(14));
         savedIcon.setBackground(savedIconBg);
-        savedIcon.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
+        savedIcon.setLayoutParams(new LinearLayout.LayoutParams(dp(38), dp(38)));
         savedTop.addView(savedIcon);
         LinearLayout savedCol = column();
         savedCol.setPadding(dp(12), 0, 0, 0);
@@ -688,20 +689,22 @@ public class MainActivity extends Activity {
         pages[0].addView(savedCard);
         infoName = text("Router", 15, NAVY, true); // detached, dialog use
 
-        pages[0].addView(spacer(6));
+        pages[0].addView(spacer(5));
         LinearLayout countRow = row();
         countPlan = countCard(countRow, "Plan", BLUE);
         countRow.addView(gap());
         countVoucher = countCard(countRow, "Voucher", AMBER);
+        countVoucher.setText("--"); // until first gateway fetch, never a false 0
         countRow.addView(gap());
         countActive = countCard(countRow, "Active", TEAL);
+        countActive.setText("--");
         pages[0].addView(countRow);
         ((View) countActive.getParent()).setClickable(true);
         ((View) countActive.getParent()).setOnClickListener(v -> showPage(3));
 
-        pages[0].addView(spacer(6));
+        pages[0].addView(spacer(5));
         LinearLayout routerCard = card(pages[0]);
-        routerCard.setPadding(dp(16), dp(10), dp(16), dp(10));
+        routerCard.setPadding(dp(14), dp(8), dp(14), dp(8));
         LinearLayout infoHead = row();
         infoHead.setGravity(Gravity.CENTER_VERTICAL);
         TextView infoTitle = text(tr("Router အချက်အလက်"), 14, NAVY, true);
@@ -710,7 +713,7 @@ public class MainActivity extends Activity {
         infoHead.addView(infoTitle);
         Button detailBtn = outlineButton(tr("အသေးစိတ် ›"), BLUE);
         detailBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        detailBtn.setLayoutParams(new LinearLayout.LayoutParams(dp(118), dp(36)));
+        detailBtn.setLayoutParams(new LinearLayout.LayoutParams(dp(112), dp(32)));
         detailBtn.setOnClickListener(v -> routerDetailDialog());
         infoHead.addView(detailBtn);
         routerCard.addView(infoHead);
@@ -752,7 +755,7 @@ public class MainActivity extends Activity {
         statRow.addView(cpuCol);
         statRow.addView(gap());
         statRow.addView(ramCol);
-        statRow.setPadding(0, dp(4), 0, 0);
+        statRow.setPadding(0, dp(2), 0, 0);
         routerCard.addView(statRow);
         infoDown = infoCell(routerCard, null, tr("↓ ဝင် data"));
         infoUp = infoCell(routerCard, infoDown, tr("↑ ထွက် data"));
@@ -761,23 +764,28 @@ public class MainActivity extends Activity {
         infoSerial = text("--", 13, NAVY, true);
         infoTimezone = text("--", 13, NAVY, true);
 
-        pages[0].addView(spacer(6));
+        pages[0].addView(spacer(5));
         LinearLayout starCard = card(pages[0]);
-        starCard.setPadding(dp(16), dp(10), dp(16), dp(10));
+        starCard.setPadding(dp(14), dp(8), dp(14), dp(8));
         LinearLayout starHead = row();
         starHead.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout starCol = column();
         starText = text("", 13, NAVY, true);
-        starText.setSingleLine(false);
-        starText.setLayoutParams(new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        starHead.addView(starText);
+        starText.setSingleLine(true);
+        starText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        starCol.addView(starText);
+        starSub = text("", 11, MUTED, false);
+        starSub.setSingleLine(true);
+        starSub.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        starCol.addView(starSub);
+        starHead.addView(starCol);
         Button dailyBtn = outlineButton(tr("ရက်စွဲ ›"), BLUE);
         dailyBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        dailyBtn.setLayoutParams(new LinearLayout.LayoutParams(dp(96), dp(38)));
+        dailyBtn.setLayoutParams(new LinearLayout.LayoutParams(dp(88), dp(34)));
         dailyBtn.setOnClickListener(v -> dailyDialog());
         Button dishBtn = outlineButton("🛰 Dish", BLUE);
         dishBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        dishBtn.setLayoutParams(new LinearLayout.LayoutParams(dp(84), dp(38)));
+        dishBtn.setLayoutParams(new LinearLayout.LayoutParams(dp(76), dp(34)));
         dishBtn.setOnClickListener(v -> dishStatusDialog());
         starHead.addView(dishBtn);
         starHead.addView(gap());
@@ -789,9 +797,10 @@ public class MainActivity extends Activity {
         starBar.getProgressDrawable().setColorFilter(GOLD,
                 android.graphics.PorterDuff.Mode.SRC_IN);
         starCard.addView(starBar);
-        pointText = text("", 12, MUTED, false);
-        // Multi-point text joins with newlines; single-line hid 2+. 
-        pointText.setPadding(0, dp(3), 0, 0);
+        pointText = text("", 11, MUTED, false);
+        pointText.setSingleLine(true);
+        pointText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        pointText.setPadding(0, dp(2), 0, 0);
         pointText.setClickable(true);
         pointText.setOnClickListener(v -> pointsDialog());
         starCard.addView(pointText);
@@ -799,9 +808,9 @@ public class MainActivity extends Activity {
         updateStarlinkCard();
         updatePointCard();
 
-        pages[0].addView(spacer(6));
+        pages[0].addView(spacer(5));
         LinearLayout homeSalesCard = card(pages[0]);
-        homeSalesCard.setPadding(dp(16), dp(10), dp(16), dp(10));
+        homeSalesCard.setPadding(dp(14), dp(8), dp(14), dp(8));
         LinearLayout salesRow = row();
         salesRow.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout todayCol = column();
@@ -816,7 +825,7 @@ public class MainActivity extends Activity {
         salesRow.addView(monthCol);
         Button csvBtn = outlineButton(tr("CSV ပို့"), BLUE);
         csvBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        csvBtn.setLayoutParams(new LinearLayout.LayoutParams(dp(92), dp(44)));
+        csvBtn.setLayoutParams(new LinearLayout.LayoutParams(dp(88), dp(38)));
         csvBtn.setOnClickListener(v -> shareSalesCsv());
         salesRow.addView(csvBtn);
         homeSalesCard.addView(salesRow);
@@ -825,8 +834,10 @@ public class MainActivity extends Activity {
         salesNote.setEllipsize(android.text.TextUtils.TruncateAt.END);
         homeSalesCard.addView(salesNote);
 
-        pages[0].addView(spacer(6));
+        pages[0].addView(spacer(5));
         Button homeCreate = bigButton(tr("+ ဘောက်ချာ ထုတ်မယ်"), BLUE);
+        homeCreate.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(50)));
         homeCreate.setOnClickListener(v -> openCreateVouchers());
         pages[0].addView(homeCreate);
 
@@ -1798,7 +1809,7 @@ public class MainActivity extends Activity {
         }
         if (idx == 2 && !voucherAutoLoaded && passField != null
                 && !passField.getText().toString().isEmpty()
-                && allVouchers.isEmpty()) {
+                && !vouchersLoaded) {
             voucherAutoLoaded = true;
             fetchVouchers();
         }
@@ -1844,14 +1855,14 @@ public class MainActivity extends Activity {
     private TextView infoCell(LinearLayout parent, TextView left,
                               String labelText) {
         LinearLayout cell = column();
-        cell.addView(text(labelText, 11, MUTED, true));
-        TextView val = text("--", 13, NAVY, true);
+        cell.addView(text(labelText, 10, MUTED, true));
+        TextView val = text("--", 12, NAVY, true);
         val.setSingleLine(true);
         val.setEllipsize(android.text.TextUtils.TruncateAt.END);
         cell.addView(val);
         if (left == null) {
             LinearLayout r = row();
-            r.setPadding(0, dp(3), 0, 0);
+            r.setPadding(0, dp(2), 0, 0);
             r.addView(cell);
             parent.addView(r);
         } else {
@@ -3794,6 +3805,10 @@ public class MainActivity extends Activity {
                 }
             } catch (Exception ignored) { }
             try { trackPoints(client); } catch (Exception ignored) { }
+            // Home Voucher count must come from the gateway too:
+            // without this it showed a false 0 until the Voucher
+            // tab was opened (v7.0 screenshot: Voucher 0, Active 25).
+            try { fetchVouchersQuiet(client); } catch (Exception ignored) { }
             // Read-only here: validity system is installed/verified when
             // vouchers are created or from Settings, never silently here.
 
@@ -4933,6 +4948,7 @@ public class MainActivity extends Activity {
                 allVouchers.add(r);
             }
         }
+        vouchersLoaded = true;
         healMissingProfiles(client, rows);
         ui.post(this::renderVouchers);
     }
@@ -6295,12 +6311,12 @@ public class MainActivity extends Activity {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
         c.setGravity(Gravity.CENTER);
-        c.setPadding(dp(6), dp(8), dp(6), dp(8));
+        c.setPadding(dp(6), dp(6), dp(6), dp(6));
         c.setBackground(surface(CARD, 16, LINE));
         c.setElevation(dp(1));
         c.setLayoutParams(new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView num = text("0", 18, NAVY, true);
+        TextView num = text("0", 17, NAVY, true);
         num.setGravity(Gravity.CENTER);
         c.addView(num);
         TextView lab = text(label, 11, MUTED, true);
@@ -6498,9 +6514,13 @@ public class MainActivity extends Activity {
         for (String[] pt : pts) {
             long m = month.equals(sp.getString(pt[0] + ".m", ""))
                     ? sp.getLong(pt[0] + ".month", 0) : 0;
-            if (sb.length() > 0) sb.append('\n');
-            sb.append(pt[1]).append(":  ").append(gbText(m)).append("  •  ")
-                    .append(gbText(sp.getLong(pt[0] + ".all", 0)));
+            long all = sp.getLong(pt[0] + ".all", 0);
+            if (sb.length() > 0) sb.append("   •   ");
+            sb.append(pt[1]).append(" ").append(gbText(m));
+            // Month == all-time while tracking is new: showing both
+            // printed the same GB twice (v7.0 screenshot).
+            if (all != m) sb.append(" (").append(tr("စုစုပေါင်း "))
+                    .append(gbText(all)).append(")");
         }
         pointText.setText(sb.toString());
     }
@@ -6688,8 +6708,10 @@ public class MainActivity extends Activity {
                 ? StarlinkLogic.factorPct(cap > 0 ? used / cap : 0, elapsed)
                 : 100;
         starText.setText(String.format(Locale.US,
-                tr("Starlink %.2f / %.1f TB (%.0f%%)  •  တနေ့ %.0f GB  •  %d ရက်ကျန်"),
-                used, cap, used * 100 / cap, perDay, left)
+                tr("Starlink %.2f / %.1f TB (%.0f%%)"),
+                used, cap, used * 100 / cap));
+        if (starSub != null) starSub.setText(String.format(Locale.US,
+                tr("တနေ့ %.0f GB  •  %d ရက်ကျန်"), perDay, left)
                 + (factor < 100
                     ? tr("  •  Saver ") + factor + "%" : ""));
         starBar.setProgress((int) Math.min(1000, used * 1000 / cap));
@@ -7311,7 +7333,8 @@ public class MainActivity extends Activity {
         if (countPlan != null) countPlan.setText(String.valueOf(packages.size()));
         if (countVoucher != null) {
             synchronized (allVouchers) {
-                countVoucher.setText(String.valueOf(allVouchers.size()));
+                countVoucher.setText(vouchersLoaded
+                        ? String.valueOf(allVouchers.size()) : "--");
             }
         }
         if (countActive != null)

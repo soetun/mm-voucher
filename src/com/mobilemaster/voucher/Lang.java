@@ -641,6 +641,9 @@ final class Lang {
         put("Port စာရင်း ယူနေပါတယ်", "Loading port list");
         put("ပိတ်ပြီး စစ်ပြီးပါပြီ", "Disabled and checked");
         put("ဘောက်ချာ စုစုပေါင်း: ", "Total vouchers: ");
+        put("စုစုပေါင်း ", "total ");
+        put("Starlink %.2f / %.1f TB (%.0f%%)", "Starlink %.2f / %.1f TB (%.0f%%)");
+        put("တနေ့ %.0f GB  •  %d ရက်ကျန်", "%.0f GB/day  •  %d days left");
         put("သုံးနေပြီး/သုံးပြီး: ", "In use / used: ");
         put("TTL rule ဖြုတ်နေပါတယ်", "Removing TTL rule");
         put("Cloud အချက်အလက် မရပါ။", "Could not get Cloud information.");
