@@ -5108,6 +5108,66 @@ public class MainActivity extends Activity {
         TextView sub = text("", 13, MUTED, false);
         box.addView(sub);
         box.addView(spacer(8));
+        // v7.7 sale filter. Default: no sale record (best unsold
+        // signal; audit in ResyncLogic — not proof of unsold).
+        int[] saleFilter = {ResyncLogic.SALE_UNSOLD};
+        Runnable[] showDefaultRef = new Runnable[1];
+        java.util.Set<String> ledgerCodes = ledgerPlan == null
+                ? new HashSet<>() : ledgerPlan.keySet();
+        int unsoldN = ResyncLogic.filterBySale(recent, ledgerCodes,
+                ResyncLogic.SALE_UNSOLD).size();
+        int soldN = recent.size() - unsoldN;
+        String[] chipLabels = {
+                tr("အားလုံး") + " " + myNum(recent.size()),
+                tr("မရောင်းရသေး") + " " + myNum(unsoldN),
+                tr("ရောင်းပြီး") + " " + myNum(soldN)};
+        int[] chipModes = {ResyncLogic.SALE_ALL,
+                ResyncLogic.SALE_UNSOLD, ResyncLogic.SALE_SOLD};
+        LinearLayout chipRow = new LinearLayout(this);
+        chipRow.setOrientation(LinearLayout.HORIZONTAL);
+        Button[] saleChips = new Button[3];
+        for (int i = 0; i < 3; i++) {
+            final int idx = i;
+            Button chip = new Button(this);
+            chip.setText(chipLabels[i]);
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            chip.setAllCaps(false);
+            chip.setTypeface(Typeface.DEFAULT_BOLD);
+            chip.setPadding(dp(10), 0, dp(10), 0);
+            chip.setMinWidth(0);
+            chip.setMinimumWidth(0);
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                    0, dp(44), 1f);
+            clp.setMargins(0, 0, i < 2 ? dp(8) : 0, 0);
+            chip.setLayoutParams(clp);
+            chip.setOnClickListener(v -> {
+                saleFilter[0] = chipModes[idx];
+                if (showDefaultRef[0] != null) showDefaultRef[0].run();
+            });
+            saleChips[i] = chip;
+            chipRow.addView(chip);
+        }
+        box.addView(chipRow);
+        box.addView(spacer(4));
+        box.addView(text(tr("ဖုန်းထဲက ရောင်းမှတ်တမ်းအရပဲ ခွဲထားတာပါ — "
+                + "မရောင်းရသေးတာ အတိအကျ မဟုတ်ပါ။"),
+                12, MUTED, false));
+        box.addView(spacer(8));
+        LinearLayout selectRow = new LinearLayout(this);
+        selectRow.setOrientation(LinearLayout.HORIZONTAL);
+        Button selectAllBtn = outlineButton(
+                tr("ဒီအဖွဲ့ အားလုံး ရွေးမယ်"), TEAL);
+        selectAllBtn.setLayoutParams(new LinearLayout.LayoutParams(
+                0, dp(48), 1f));
+        Button clearSelBtn = outlineButton(tr("ရွေးထားတာ ဖြုတ်မယ်"), MUTED);
+        LinearLayout.LayoutParams clearLp =
+                new LinearLayout.LayoutParams(0, dp(48), 1f);
+        clearLp.setMargins(dp(8), 0, 0, 0);
+        clearSelBtn.setLayoutParams(clearLp);
+        selectRow.addView(selectAllBtn);
+        selectRow.addView(clearSelBtn);
+        box.addView(selectRow);
+        box.addView(spacer(10));
         // Share the FULL recent list (not just ticked/shown) as
         // CSV so the gateway checker can verify each code.
         Button shareListBtn = outlineButton(
@@ -5169,6 +5229,14 @@ public class MainActivity extends Activity {
 
         // Codes currently on screen; send uses ticked ones only.
         List<ResyncLogic.LocalCode> visible = new ArrayList<>();
+        selectAllBtn.setOnClickListener(v -> {
+            for (ResyncLogic.LocalCode c : visible) selected.add(c.code);
+            if (showDefaultRef[0] != null) showDefaultRef[0].run();
+        });
+        clearSelBtn.setOnClickListener(v -> {
+            selected.clear();
+            if (showDefaultRef[0] != null) showDefaultRef[0].run();
+        });
 
         Runnable refresh = () -> {
             List<ResyncLogic.LocalCode> sel =
@@ -5301,8 +5369,18 @@ public class MainActivity extends Activity {
         };
 
         Runnable showDefault = () -> {
+            for (int i = 0; i < 3; i++) {
+                boolean active = chipModes[i] == saleFilter[0];
+                saleChips[i].setBackground(active
+                        ? surface(BLUE, 999, 0)
+                        : surface(CARD, 999, LINE));
+                saleChips[i].setTextColor(active ? Color.WHITE : MUTED);
+            }
+            List<ResyncLogic.LocalCode> filtered =
+                    ResyncLogic.filterBySale(recent, ledgerCodes,
+                            saleFilter[0]);
             count.setText(tr("မကြာသေးတဲ့ code — ")
-                    + myNum(recent.size()) + tr(" ခု"));
+                    + myNum(filtered.size()) + tr(" ခု"));
             sub.setText(recent.isEmpty()
                     ? tr("မကြာသေးတဲ့ code မရှိပါ။ code အဟောင်း ")
                             + myNum(old.size())
@@ -5313,8 +5391,9 @@ public class MainActivity extends Activity {
                                     : tr("\ncode အဟောင်း ")
                                             + myNum(old.size())
                                             + tr(" ခု ရှိပါတယ် — မပို့ပါ။")));
-            render.accept(recent);
+            render.accept(filtered);
         };
+        showDefaultRef[0] = showDefault;
 
         searchBtn.setOnClickListener(v -> {
             String q = searchField.getText().toString().trim();
@@ -5385,7 +5464,9 @@ public class MainActivity extends Activity {
                         .append(tr(" ခု"));
             msg.append("\n\n").append(tr(
                     "⚠️ သုံးပြီး/မသုံးပြီး မသိနိုင်ပါ — လက်ထဲမှာ "
-                            + "မရောင်းရသေးတဲ့ code ပဲ ရွေးပို့ပါ။"));
+                            + "မရောင်းရသေးတဲ့ code ပဲ ရွေးပို့ပါ။ "
+                            + "မှတ်တမ်း မှားရင် သုံးပြီးသား code "
+                            + "အလကား ပြန်ရသွားနိုင်ပါတယ်။"));
             dlg().setTitle(tr("ပို့မှာ သေချာလား"))
                     .setMessage(msg.toString())
                     .setPositiveButton(tr("ပို့မယ်"), (d, w) -> {

@@ -1473,6 +1473,38 @@ public class UnitTest {
         }
         System.out.println("v7.6 csv chunking OK (" + csvParts.size()
                 + " parts)");
+        // v7.7 sale filter: unsold = no sale-ledger record.
+        java.util.List<ResyncLogic.LocalCode> saleItems =
+                java.util.Arrays.asList(hinted, sold, bare);
+        java.util.Set<String> ledger =
+                new java.util.HashSet<>(java.util.Arrays.asList("555555"));
+        if (ResyncLogic.filterBySale(saleItems, ledger,
+                    ResyncLogic.SALE_ALL).size() != 3
+                || ResyncLogic.filterBySale(saleItems, ledger,
+                    ResyncLogic.SALE_UNSOLD).size() != 2
+                || ResyncLogic.filterBySale(saleItems, ledger,
+                    ResyncLogic.SALE_SOLD).size() != 1
+                || ResyncLogic.filterBySale(saleItems, null,
+                    ResyncLogic.SALE_UNSOLD).size() != 3
+                || !ResyncLogic.filterBySale(null, ledger,
+                    ResyncLogic.SALE_UNSOLD).isEmpty())
+            throw new AssertionError("v7.7 sale filter");
+        String[] en77 = {
+            "အားလုံး", "မရောင်းရသေး", "ရောင်းပြီး",
+            "ဖုန်းထဲက ရောင်းမှတ်တမ်းအရပဲ ခွဲထားတာပါ — မရောင်းရသေးတာ အတိအကျ မဟုတ်ပါ။",
+            "ဒီအဖွဲ့ အားလုံး ရွေးမယ်", "ရွေးထားတာ ဖြုတ်မယ်",
+            "⚠️ သုံးပြီး/မသုံးပြီး မသိနိုင်ပါ — လက်ထဲမှာ မရောင်းရသေးတဲ့ code ပဲ ရွေးပို့ပါ။ မှတ်တမ်း မှားရင် သုံးပြီးသား code အလကား ပြန်ရသွားနိုင်ပါတယ်။",
+        };
+        for (String sample : en77) {
+            String en = Lang.tr(sample, true);
+            for (int i = 0; i < en.length(); i++) {
+                char ech = en.charAt(i);
+                if (ech >= '\u1000' && ech <= '\u109F')
+                    throw new AssertionError(
+                            "v7.7 english leftover: " + en);
+            }
+        }
+        System.out.println("v7.7 unsold filter OK");
         System.out.println("UNIT TESTS PASS");
     }
 }

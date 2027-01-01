@@ -843,6 +843,30 @@ final class ResyncLogic {
         return flags;
     }
 
+    // Sale filter (v7.7). Audit: a sale-ledger entry is only
+    // created for a code that WAS on the router and printed or
+    // used (updateSales) — generation alone never creates one.
+    // So "no sale record" is the best unsold signal available,
+    // but NOT proof: a code sold by hand with no record looks
+    // unsold. UI wording must say phone record only.
+    public static final int SALE_ALL = 0;
+    public static final int SALE_UNSOLD = 1;
+    public static final int SALE_SOLD = 2;
+
+    public static List<LocalCode> filterBySale(List<LocalCode> items,
+            Set<String> ledgerCodes, int mode) {
+        List<LocalCode> out = new ArrayList<>();
+        if (items == null) return out;
+        for (LocalCode c : items) {
+            boolean sold = ledgerCodes != null
+                    && ledgerCodes.contains(c.code);
+            if (mode == SALE_UNSOLD && sold) continue;
+            if (mode == SALE_SOLD && !sold) continue;
+            out.add(c);
+        }
+        return out;
+    }
+
     private static String csvCell(String s) {
         String v = s == null ? "" : s;
         if (v.contains(",") || v.contains("\"")

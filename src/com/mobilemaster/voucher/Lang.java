@@ -100,6 +100,13 @@ final class Lang {
         put("ရောင်းမှတ်တမ်း မရှိပါ", "No sale record");
         put("Batch — ", "Batch — ");
         put("Router ကို ရောက်မရောက် မသေချာသေးပါ", "Not confirmed on router yet");
+        put("အားလုံး", "All");
+        put("မရောင်းရသေး", "Unsold");
+        put("ရောင်းပြီး", "Sold");
+        put("ဖုန်းထဲက ရောင်းမှတ်တမ်းအရပဲ ခွဲထားတာပါ — မရောင်းရသေးတာ အတိအကျ မဟုတ်ပါ။", "Grouped by the phone sale record only — not proof a code is unsold.");
+        put("ဒီအဖွဲ့ အားလုံး ရွေးမယ်", "Select all in this group");
+        put("ရွေးထားတာ ဖြုတ်မယ်", "Clear selection");
+        put("⚠️ သုံးပြီး/မသုံးပြီး မသိနိုင်ပါ — လက်ထဲမှာ မရောင်းရသေးတဲ့ code ပဲ ရွေးပို့ပါ။ မှတ်တမ်း မှားရင် သုံးပြီးသား code အလကား ပြန်ရသွားနိုင်ပါတယ်။", "⚠️ Used or unused cannot be known — only resend codes you still hold unsold. If the record is wrong, a used code could become free again.");
         put("📤 စာရင်း ပို့မယ်", "📤 Send list");
         put("ဒီစာရင်းထဲမှာ သုံးလို့ရတဲ့ code အစစ်တွေ ပါပါတယ်။\nManus ကိုပဲ ပို့ပါ။ တခြားသူကို မပို့ပါနဲ့။", "This list contains real usable codes.\nSend it only to Manus. Do not send it to anyone else.");
         put("Router မှာ မရှိတဲ့ code စာရင်း", "Codes missing on router list");
