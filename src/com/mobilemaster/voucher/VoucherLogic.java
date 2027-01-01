@@ -760,6 +760,75 @@ final class ResyncLogic {
         return out;
     }
 
+    /** Default resync window: only codes from the last 7 days
+     *  (plus unverified attempts) are shown. Older local records
+     *  are mostly used/expired/deleted codes the router cleanup
+     *  already removed — listing them all (1700+) is wrong and
+     *  a send-all would resurrect them (v7.4). */
+    public static final long RECENT_MS = 7L * 24 * 60 * 60 * 1000;
+
+    /** True when a missing code plausibly still matters: an
+     *  unverified create attempt, or created within 7 days.
+     *  No creation date (printed/ledger-only legacy) = old. */
+    public static boolean isRecent(LocalCode c, long nowMs) {
+        if (c == null) return false;
+        if (UNVERIFIED.equals(c.state)) return true;
+        return c.createdMs > 0 && c.createdMs >= nowMs - RECENT_MS;
+    }
+
+    private static void sortNewestFirst(List<LocalCode> list) {
+        list.sort((a, b) -> {
+            int byDate = Long.compare(b.createdMs, a.createdMs);
+            return byDate != 0 ? byDate : a.code.compareTo(b.code);
+        });
+    }
+
+    /** [recent, old], each newest first. Old is count-only in UI. */
+    public static List<List<LocalCode>> partitionRecent(
+            List<LocalCode> missing, long nowMs) {
+        List<LocalCode> recent = new ArrayList<>();
+        List<LocalCode> old = new ArrayList<>();
+        if (missing != null) {
+            for (LocalCode c : missing)
+                (isRecent(c, nowMs) ? recent : old).add(c);
+        }
+        sortNewestFirst(recent);
+        sortNewestFirst(old);
+        List<List<LocalCode>> out = new ArrayList<>();
+        out.add(recent);
+        out.add(old);
+        return out;
+    }
+
+    /** Search ALL missing codes (old included) by typed code.
+     *  Exact match first, then contains, newest first. */
+    public static List<LocalCode> search(List<LocalCode> missing,
+                                         String query) {
+        List<LocalCode> out = new ArrayList<>();
+        String q = clean(query).toLowerCase(java.util.Locale.US);
+        if (q.isEmpty() || missing == null) return out;
+        List<LocalCode> partial = new ArrayList<>();
+        for (LocalCode c : missing) {
+            String code = c.code.toLowerCase(java.util.Locale.US);
+            if (code.equals(q)) out.add(c);
+            else if (code.contains(q)) partial.add(c);
+        }
+        sortNewestFirst(out);
+        sortNewestFirst(partial);
+        out.addAll(partial);
+        return out;
+    }
+
+    /** Only the codes the owner ticked — never send-all. */
+    public static List<LocalCode> selectedOnly(
+            List<LocalCode> items, Set<String> selectedCodes) {
+        List<LocalCode> out = new ArrayList<>();
+        if (items == null || selectedCodes == null) return out;
+        for (LocalCode c : items)
+            if (selectedCodes.contains(c.code)) out.add(c);
+        return out;
+    }
+
     /** Split missing codes into plan-known (safe to resend) and
      *  unknown-plan (owner must choose; never guessed). */
     public static List<List<LocalCode>> splitByPlan(

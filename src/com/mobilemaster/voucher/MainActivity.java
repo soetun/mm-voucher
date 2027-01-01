@@ -4981,7 +4981,8 @@ public class MainActivity extends Activity {
     private Map<String, String> ledgerPlanByCode() {
         Map<String, String> map = new HashMap<>();
         for (SalesLedger.Sale s : salesLedger().list())
-            if (!s.code.isEmpty() && !s.plan.isEmpty())
+            if (!s.code.isEmpty() && !s.plan.isEmpty()
+                    && !SalesLedger.VOID.equals(s.status))
                 map.putIfAbsent(s.code, s.plan);
         return map;
     }
@@ -5016,156 +5017,253 @@ public class MainActivity extends Activity {
                 }
             }
             if (healed) saveLocalCodes(meta);
+            // Candidates: meta + printed only. The sales ledger is
+            // plan evidence, NOT a candidate source — it keeps
+            // every code ever sold, incl. expired/deleted ones,
+            // and using it flooded the list with 1700+ old codes.
             java.util.Set<String> extra = new HashSet<>(printedCodes());
             Map<String, String> ledgerPlan = ledgerPlanByCode();
-            extra.addAll(ledgerPlan.keySet());
             List<ResyncLogic.LocalCode> missing =
                     ResyncLogic.missing(meta, extra, routerNames);
-            List<ResyncLogic.LocalCode> known = new ArrayList<>();
-            List<ResyncLogic.LocalCode> unknown = new ArrayList<>();
-            for (ResyncLogic.LocalCode c : missing) {
-                if (pkgForLocal(c, ledgerPlan) != null) known.add(c);
-                else unknown.add(c);
-            }
-            ui.post(() -> showResyncDialog(known, unknown, ledgerPlan));
+            ui.post(() -> showResyncDialog(missing, ledgerPlan,
+                    routerNames));
         });
     }
 
     /**
-     * v7.3: one clear screen — big count, each code large, plan
-     * shown when known, a plan picker under each unknown code,
-     * one "same plan for all" picker, and one big send button
-     * that stays off until every code has a plan. Plain words
-     * only (Router, not gateway/sync); plan is never guessed.
+     * v7.4: default shows ONLY recent codes (unverified attempts
+     * + created within 7 days). Old records (used/expired/deleted,
+     * 1700+ on his phone) are hidden behind one count line and
+     * never sent in bulk. A specific old code is fixed by search:
+     * type it, pick its plan, tick it, send selected only.
      */
     private void showResyncDialog(
-            List<ResyncLogic.LocalCode> known,
-            List<ResyncLogic.LocalCode> unknown,
-            Map<String, String> ledgerPlan) {
-        List<ResyncLogic.LocalCode> missing = new ArrayList<>(known);
-        missing.addAll(unknown);
+            List<ResyncLogic.LocalCode> missing,
+            Map<String, String> ledgerPlan,
+            java.util.Set<String> routerNames) {
+        List<List<ResyncLogic.LocalCode>> parts =
+                ResyncLogic.partitionRecent(missing,
+                        System.currentTimeMillis());
+        List<ResyncLogic.LocalCode> recent = parts.get(0);
+        List<ResyncLogic.LocalCode> old = parts.get(1);
         if (missing.isEmpty()) {
             infoDialog(tr("Router မှာ မရှိတဲ့ code မရှိပါ ✅"),
                     tr("ထုတ်ထားတဲ့ code အားလုံး Router ထဲမှာ ရှိပါတယ်။"));
             return;
         }
         Map<String, Pkg> assigned = new HashMap<>();
-        for (ResyncLogic.LocalCode c : known)
-            assigned.put(c.code, pkgForLocal(c, ledgerPlan));
+        for (ResyncLogic.LocalCode c : missing) {
+            Pkg p = pkgForLocal(c, ledgerPlan);
+            if (p != null) assigned.put(c.code, p);
+        }
+        java.util.Set<String> selected = new HashSet<>();
+        // Recent codes start ticked (they plausibly still matter);
+        // old codes are never pre-ticked.
+        for (int i = 0; i < Math.min(recent.size(), 60); i++)
+            selected.add(recent.get(i).code);
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(20), dp(6), dp(20), dp(16));
-        TextView count = text(tr("မရှိတဲ့ code — ") + myNum(missing.size())
-                + tr(" ခု"), 19, NAVY, true);
-        box.addView(count);
+
+        // Search one specific code (old ones included).
+        box.addView(text(tr("code တစ်ခု ရှာပြီး ပို့မယ်"), 14, NAVY, true));
         box.addView(spacer(4));
-        box.addView(text(tr("ဒီ code တွေ Router ထဲမှာ မရှိလို့ "
-                + "customer ထည့်လို့ မရတာပါ။"), 13, MUTED, false));
+        LinearLayout searchRow = new LinearLayout(this);
+        searchRow.setOrientation(LinearLayout.HORIZONTAL);
+        EditText searchField = field("",
+                android.text.InputType.TYPE_CLASS_TEXT);
+        searchField.setHint(tr("code ရိုက်ထည့်ပါ"));
+        searchField.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        searchRow.addView(searchField);
+        searchRow.addView(gap());
+        Button searchBtn = outlineButton(tr("ရှာမယ်"), TEAL);
+        searchBtn.setLayoutParams(new LinearLayout.LayoutParams(
+                dp(96), dp(52)));
+        searchRow.addView(searchBtn);
+        box.addView(searchRow);
         box.addView(spacer(10));
+
+        TextView count = text("", 19, NAVY, true);
+        box.addView(count);
+        TextView sub = text("", 13, MUTED, false);
+        box.addView(sub);
+        box.addView(spacer(10));
+        LinearLayout listBox = new LinearLayout(this);
+        listBox.setOrientation(LinearLayout.VERTICAL);
+        box.addView(listBox);
 
         String[] planItems = new String[packages.size() + 1];
         planItems[0] = tr("ပလန် ရွေးပါ");
         for (int i = 0; i < packages.size(); i++)
             planItems[i + 1] = planSummary(packages.get(i));
 
-        Map<String, Spinner> pickers = new HashMap<>();
-        boolean[] applying = {false};
-        Button sendBtn = bigButton(tr("အားလုံး ပို့မယ်"), TEAL);
+        Button sendBtn = bigButton(tr("ရွေးထားတာ ပို့မယ်"), TEAL);
         TextView hint = text("", 13, AMBER, true);
         hint.setGravity(Gravity.CENTER);
         hint.setPadding(0, dp(8), 0, dp(4));
+        Button cancelBtn = outlineButton(tr("မလုပ်တော့ပါ"), MUTED);
+
+        // Codes currently on screen; send uses ticked ones only.
+        List<ResyncLogic.LocalCode> visible = new ArrayList<>();
+
         Runnable refresh = () -> {
-            boolean ready = assigned.size() >= missing.size();
+            List<ResyncLogic.LocalCode> sel =
+                    ResyncLogic.selectedOnly(visible, selected);
+            boolean planMissing = false;
+            for (ResyncLogic.LocalCode c : sel)
+                if (assigned.get(c.code) == null) planMissing = true;
+            boolean ready = !sel.isEmpty() && !planMissing;
+            sendBtn.setText(tr("ရွေးထားတာ ပို့မယ်") + " ("
+                    + myNum(sel.size()) + tr(" ခု)"));
             sendBtn.setEnabled(ready);
             sendBtn.setAlpha(ready ? 1f : 0.45f);
-            hint.setText(ready ? tr("အဆင်သင့်ပါ — ပို့လို့ ရပါပြီ")
-                    : tr("ပလန် ရွေးပေးပါ"));
+            hint.setText(sel.isEmpty()
+                    ? tr("ပို့ချင်တဲ့ code ကို အမှန်ခြစ်ပေးပါ")
+                    : planMissing ? tr("ပလန် ရွေးပေးပါ")
+                    : tr("အဆင်သင့်ပါ — ပို့လို့ ရပါပြီ"));
             hint.setTextColor(ready ? TEAL : AMBER);
         };
 
-        if (!unknown.isEmpty() && packages.isEmpty()) {
-            box.addView(text(tr("ပလန် မရှိသေးပါ — ပလန် စာမျက်နှာမှာ "
-                    + "အရင် ပလန် ဆောက်ပါ။"), 14, RED, true));
-            box.addView(spacer(10));
-        } else if (!unknown.isEmpty()) {
-            box.addView(text(tr("အားလုံးကို ဒီပလန်"), 14, NAVY, true));
-            box.addView(spacer(4));
-            Spinner allPicker = boxedSpinner(planItems);
-            allPicker.setOnItemSelectedListener(
-                    new AdapterView.OnItemSelectedListener() {
-                        public void onItemSelected(AdapterView<?> par,
-                                                   View v, int pos,
-                                                   long id) {
-                            if (applying[0] || pos <= 0) return;
-                            applying[0] = true;
-                            for (ResyncLogic.LocalCode c : unknown) {
-                                assigned.put(c.code,
-                                        packages.get(pos - 1));
-                                Spinner sp = pickers.get(c.code);
-                                if (sp != null) sp.setSelection(pos);
-                            }
-                            applying[0] = false;
-                            refresh.run();
-                        }
-                        public void onNothingSelected(AdapterView<?> par) { }
-                    });
-            box.addView(allPicker);
-            box.addView(spacer(12));
-        }
-
-        int shown = Math.min(missing.size(), 60);
-        for (int i = 0; i < shown; i++) {
-            ResyncLogic.LocalCode c = missing.get(i);
-            LinearLayout rowBox = new LinearLayout(this);
-            rowBox.setOrientation(LinearLayout.VERTICAL);
-            rowBox.setPadding(dp(14), dp(10), dp(14), dp(10));
-            rowBox.setBackground(surface(FIELD_BG, 14, LINE));
-            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-            rlp.setMargins(0, 0, 0, dp(8));
-            rowBox.setLayoutParams(rlp);
-            TextView codeText = text(c.code, 17, NAVY, true);
-            codeText.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-            rowBox.addView(codeText);
-            Pkg knownPkg = assigned.get(c.code);
-            if (knownPkg != null) {
-                rowBox.addView(spacer(2));
-                rowBox.addView(text(tr("ပလန် — ")
-                        + planSummary(knownPkg), 13, MUTED, false));
-            } else if (!packages.isEmpty()) {
-                rowBox.addView(spacer(6));
-                Spinner picker = boxedSpinner(planItems);
-                pickers.put(c.code, picker);
-                picker.setOnItemSelectedListener(
-                        new AdapterView.OnItemSelectedListener() {
-                            public void onItemSelected(AdapterView<?> par,
-                                                       View v, int pos,
-                                                       long id) {
-                                if (applying[0]) return;
-                                if (pos <= 0) assigned.remove(c.code);
-                                else assigned.put(c.code,
-                                        packages.get(pos - 1));
-                                refresh.run();
-                            }
-                            public void onNothingSelected(
-                                    AdapterView<?> par) { }
-                        });
-                rowBox.addView(picker);
+        // Rebuild the card list for a given set of codes.
+        java.util.function.Consumer<List<ResyncLogic.LocalCode>>
+                render = items -> {
+            visible.clear();
+            visible.addAll(items);
+            listBox.removeAllViews();
+            int shown = Math.min(items.size(), 60);
+            SimpleDateFormat df = new SimpleDateFormat(
+                    "yyyy-MM-dd", Locale.US);
+            for (int i = 0; i < shown; i++) {
+                ResyncLogic.LocalCode c = items.get(i);
+                LinearLayout rowBox = new LinearLayout(this);
+                rowBox.setOrientation(LinearLayout.VERTICAL);
+                rowBox.setPadding(dp(14), dp(10), dp(14), dp(10));
+                rowBox.setBackground(surface(FIELD_BG, 14, LINE));
+                LinearLayout.LayoutParams rlp =
+                        new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+                rlp.setMargins(0, 0, 0, dp(8));
+                rowBox.setLayoutParams(rlp);
+                LinearLayout head = new LinearLayout(this);
+                head.setOrientation(LinearLayout.HORIZONTAL);
+                head.setGravity(Gravity.CENTER_VERTICAL);
+                CheckBox tick = new CheckBox(this);
+                tick.setChecked(selected.contains(c.code));
+                tick.setOnCheckedChangeListener((btn, checked) -> {
+                    if (checked) selected.add(c.code);
+                    else selected.remove(c.code);
+                    refresh.run();
+                });
+                head.addView(tick);
+                TextView codeText = text(c.code, 17, NAVY, true);
+                codeText.setTypeface(Typeface.MONOSPACE,
+                        Typeface.BOLD);
+                head.addView(codeText);
+                rowBox.addView(head);
+                rowBox.addView(text(c.createdMs > 0
+                        ? tr("ထုတ်ချိန် — ")
+                                + df.format(new Date(c.createdMs))
+                        : tr("ထုတ်ချိန် မသိပါ (code အဟောင်း)"),
+                        12, MUTED, false));
+                Pkg knownPkg = assigned.get(c.code);
+                if (knownPkg != null) {
+                    rowBox.addView(spacer(2));
+                    rowBox.addView(text(tr("ပလန် — ")
+                            + planSummary(knownPkg), 13, MUTED, false));
+                } else if (!packages.isEmpty()) {
+                    rowBox.addView(spacer(6));
+                    Spinner picker = boxedSpinner(planItems);
+                    picker.setOnItemSelectedListener(
+                            new AdapterView.OnItemSelectedListener() {
+                                public void onItemSelected(
+                                        AdapterView<?> par, View v,
+                                        int pos, long id) {
+                                    if (pos <= 0)
+                                        assigned.remove(c.code);
+                                    else assigned.put(c.code,
+                                            packages.get(pos - 1));
+                                    refresh.run();
+                                }
+                                public void onNothingSelected(
+                                        AdapterView<?> par) { }
+                            });
+                    rowBox.addView(picker);
+                } else {
+                    rowBox.addView(text(tr("ပလန် မရှိသေးပါ — ပလန် "
+                            + "စာမျက်နှာမှာ အရင် ပလန် ဆောက်ပါ။"),
+                            13, RED, true));
+                }
+                listBox.addView(rowBox);
             }
-            box.addView(rowBox);
-        }
-        if (missing.size() > shown)
-            box.addView(text(tr("… နောက်ထပ် ")
-                    + myNum(missing.size() - shown)
-                    + tr(" ခု — အပေါ်က “အားလုံးကို ဒီပလန်” နဲ့ ရွေးပါ"),
-                    13, MUTED, false));
+            if (items.size() > shown)
+                listBox.addView(text(tr("… နောက်ထပ် ")
+                        + myNum(items.size() - shown)
+                        + tr(" ခု — အပေါ်မှာ code ရှာပြီး ပို့ပါ"),
+                        13, MUTED, false));
+            refresh.run();
+        };
+
+        Runnable showDefault = () -> {
+            count.setText(tr("မကြာသေးတဲ့ code — ")
+                    + myNum(recent.size()) + tr(" ခု"));
+            sub.setText(recent.isEmpty()
+                    ? tr("မကြာသေးတဲ့ code မရှိပါ။ code အဟောင်း ")
+                            + myNum(old.size())
+                            + tr(" ခု ရှိပါတယ် — မပို့ပါ။ ပို့ချင်ရင် "
+                                    + "အပေါ်မှာ code ရှာပါ။")
+                    : tr("၇ ရက်အတွင်း ထုတ်ထားတာတွေပဲ ပြထားပါတယ်။")
+                            + (old.isEmpty() ? ""
+                                    : tr("\ncode အဟောင်း ")
+                                            + myNum(old.size())
+                                            + tr(" ခု ရှိပါတယ် — မပို့ပါ။")));
+            render.accept(recent);
+        };
+
+        searchBtn.setOnClickListener(v -> {
+            String q = searchField.getText().toString().trim();
+            if (q.isEmpty()) {
+                showDefault.run();
+                return;
+            }
+            if (q.contains(" ") || q.contains("\t")) {
+                sub.setText(tr("code တစ်ခုတည်းပဲ ရိုက်ထည့်ပါ။"));
+                return;
+            }
+            if (routerNames != null && routerNames.contains(q)) {
+                count.setText(q);
+                sub.setText(tr("ဒီ code Router ထဲမှာ ရှိပြီးသားပါ ✅ "
+                        + "ပို့စရာ မလိုပါ။"));
+                selected.remove(q);
+                render.accept(new ArrayList<>());
+                return;
+            }
+            List<ResyncLogic.LocalCode> found =
+                    ResyncLogic.search(missing, q);
+            if (found.isEmpty()) {
+                // No local record at all: still let him send this
+                // one code with a plan he picks (never guessed).
+                ResyncLogic.LocalCode c = new ResyncLogic.LocalCode();
+                c.code = q;
+                found.add(c);
+                Pkg p = pkgForLocal(c, ledgerPlan);
+                if (p != null) assigned.put(c.code, p);
+            }
+            // Search result starts ticked; recent ticks stay but
+            // are not on screen, so only this code can be sent.
+            selected.add(found.get(0).code);
+            count.setText(tr("ရှာတွေ့တဲ့ code — ")
+                    + myNum(found.size()) + tr(" ခု"));
+            sub.setText(tr("ပလန် ရွေးပြီး အမှန်ခြစ်ထားရင် ပို့လို့ "
+                    + "ရပါပြီ။"));
+            render.accept(found);
+        });
 
         box.addView(hint);
         box.addView(sendBtn);
         box.addView(spacer(8));
-        Button cancelBtn = outlineButton(tr("မလုပ်တော့ပါ"), MUTED);
         box.addView(cancelBtn);
 
         ScrollView sv = new ScrollView(this);
@@ -5174,17 +5272,38 @@ public class MainActivity extends Activity {
                 .setTitle(tr("Router မှာ မရှိတဲ့ code"))
                 .setView(sv).create();
         sendBtn.setOnClickListener(v -> {
-            if (assigned.size() < missing.size()) return;
-            dialog.dismiss();
-            doResync(missing, new HashMap<>(assigned), ledgerPlan);
+            List<ResyncLogic.LocalCode> sel =
+                    ResyncLogic.selectedOnly(visible, selected);
+            if (sel.isEmpty()) return;
+            for (ResyncLogic.LocalCode c : sel)
+                if (assigned.get(c.code) == null) return;
+            StringBuilder msg = new StringBuilder();
+            msg.append(tr("ရွေးထားတဲ့ code ")).append(myNum(sel.size()))
+                    .append(tr(" ခုကို Router ထဲ ပို့ပါမယ်။\n"));
+            int shownCodes = Math.min(sel.size(), 10);
+            for (int i = 0; i < shownCodes; i++)
+                msg.append("\n• ").append(sel.get(i).code)
+                        .append(" — ")
+                        .append(planSummary(assigned.get(sel.get(i).code)));
+            if (sel.size() > shownCodes)
+                msg.append(tr("\n… နောက်ထပ် "))
+                        .append(myNum(sel.size() - shownCodes))
+                        .append(tr(" ခု"));
+            dlg().setTitle(tr("ပို့မှာ သေချာလား"))
+                    .setMessage(msg.toString())
+                    .setPositiveButton(tr("ပို့မယ်"), (d, w) -> {
+                        dialog.dismiss();
+                        doResync(sel, new HashMap<>(assigned),
+                                ledgerPlan);
+                    })
+                    .setNegativeButton(tr("မလုပ်တော့ပါ"), null)
+                    .show();
         });
         cancelBtn.setOnClickListener(v -> dialog.dismiss());
-        refresh.run();
+        showDefault.run();
         dialog.show();
         styleDialog(dialog);
     }
-
-    /** Re-create missing codes on the gateway, verify each one. */
     private void doResync(List<ResyncLogic.LocalCode> items,
                           Map<String, Pkg> assignedByCode,
                           Map<String, String> ledgerPlan) {

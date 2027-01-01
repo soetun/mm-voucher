@@ -1276,6 +1276,81 @@ public class UnitTest {
             }
         }
         System.out.println("v7.3 clear resync OK");
+        // v7.4: old codes hidden by default, search finds old,
+        // send is selected-only (1700+ list explosion fix).
+        long now = 1_800_000_000_000L;
+        long day = 24L * 60 * 60 * 1000;
+        java.util.List<ResyncLogic.LocalCode> manyOld =
+                new java.util.ArrayList<>();
+        for (int i = 0; i < 1700; i++) {
+            ResyncLogic.LocalCode oc = new ResyncLogic.LocalCode();
+            oc.code = "old" + i;
+            oc.createdMs = now - 90 * day - i;
+            oc.state = ResyncLogic.VERIFIED;
+            manyOld.add(oc);
+        }
+        ResyncLogic.LocalCode recent1 = new ResyncLogic.LocalCode();
+        recent1.code = "111111";
+        recent1.createdMs = now - day;
+        recent1.state = ResyncLogic.VERIFIED;
+        manyOld.add(recent1);
+        ResyncLogic.LocalCode unverified = new ResyncLogic.LocalCode();
+        unverified.code = "222222";
+        unverified.createdMs = now - 30 * day;
+        unverified.state = ResyncLogic.UNVERIFIED;
+        manyOld.add(unverified);
+        ResyncLogic.LocalCode noDate = new ResyncLogic.LocalCode();
+        noDate.code = "333333";
+        manyOld.add(noDate);
+        java.util.List<java.util.List<ResyncLogic.LocalCode>> parts =
+                ResyncLogic.partitionRecent(manyOld, now);
+        if (parts.get(0).size() != 2 || parts.get(1).size() != 1701)
+            throw new AssertionError("v7.4 partition recent="
+                    + parts.get(0).size() + " old=" + parts.get(1).size());
+        // Newest first in recent list.
+        if (!"111111".equals(parts.get(0).get(0).code))
+            throw new AssertionError("v7.4 newest first");
+        // Search finds an old code exactly; empty query finds none.
+        java.util.List<ResyncLogic.LocalCode> found =
+                ResyncLogic.search(manyOld, "old42");
+        if (found.isEmpty() || !"old42".equals(found.get(0).code))
+            throw new AssertionError("v7.4 search old code");
+        if (!ResyncLogic.search(manyOld, "  ").isEmpty()
+                || !ResyncLogic.search(manyOld, "zzzz").isEmpty())
+            throw new AssertionError("v7.4 search empty/none");
+        // Selected-only: unticked codes are never sent.
+        java.util.List<ResyncLogic.LocalCode> sel =
+                ResyncLogic.selectedOnly(manyOld,
+                        new java.util.HashSet<>(java.util.Arrays.asList(
+                                "111111", "old42")));
+        if (sel.size() != 2)
+            throw new AssertionError("v7.4 selected only " + sel.size());
+        if (!ResyncLogic.selectedOnly(manyOld,
+                new java.util.HashSet<>()).isEmpty())
+            throw new AssertionError("v7.4 selected none");
+        // v7.4 strings translate fully.
+        String[] en74 = {
+            "code တစ်ခု ရှာပြီး ပို့မယ်", "code ရိုက်ထည့်ပါ", "ရှာမယ်",
+            "မကြာသေးတဲ့ code — 2 ခု",
+            "၇ ရက်အတွင်း ထုတ်ထားတာတွေပဲ ပြထားပါတယ်။\ncode အဟောင်း 1701 ခု ရှိပါတယ် — မပို့ပါ။",
+            "ထုတ်ချိန် — 2027-01-01", "ထုတ်ချိန် မသိပါ (code အဟောင်း)",
+            "ရွေးထားတာ ပို့မယ် (2 ခု)",
+            "ပို့ချင်တဲ့ code ကို အမှန်ခြစ်ပေးပါ",
+            "ဒီ code Router ထဲမှာ ရှိပြီးသားပါ ✅ ပို့စရာ မလိုပါ။",
+            "ရှာတွေ့တဲ့ code — 1 ခု",
+            "ပလန် ရွေးပြီး အမှန်ခြစ်ထားရင် ပို့လို့ ရပါပြီ။",
+            "ရွေးထားတဲ့ code 2 ခုကို Router ထဲ ပို့ပါမယ်။\n",
+            "ပို့မှာ သေချာလား", "ပို့မယ်",
+        };
+        for (String sample : en74) {
+            String en = Lang.tr(sample, true);
+            for (int i = 0; i < en.length(); i++) {
+                char ech = en.charAt(i);
+                if (ech >= '\u1000' && ech <= '\u109F')
+                    throw new AssertionError("v7.4 english leftover: " + en);
+            }
+        }
+        System.out.println("v7.4 resync recent/search/selected OK");
         System.out.println("UNIT TESTS PASS");
     }
 }
