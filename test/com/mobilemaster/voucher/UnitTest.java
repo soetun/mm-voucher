@@ -1196,6 +1196,66 @@ public class UnitTest {
                 || !"true".equals(MikroTikClient.normalizeBool("name", "true")))
             throw new AssertionError("v7 boolean normalize");
         System.out.println("v7.0 audit guards OK");
+        // v7.2 resync: legacy meta (no plan) parses as unknown-plan,
+        // extended meta round-trips plan data.
+        java.util.Map<String, ResyncLogic.LocalCode> meta =
+                ResyncLogic.parseMeta(
+                        "111111\t1000\t2027-01-01 10:00\n"
+                        + "222222\t2000\t2027-01-01 11:00\t500\t500\t1d"
+                        + "\t0.5\t0\tunverified\n"
+                        + "333333\t3000\t2027-01-01 12:00\t3000\t3000\t1d"
+                        + "\t5.0\t0\tverified");
+        if (meta.size() != 3 || meta.get("111111").hasPlan()
+                || !meta.get("222222").hasPlan()
+                || !"500".equals(meta.get("222222").profile)
+                || meta.get("222222").price != 500
+                || meta.get("222222").dataGb != 0.5)
+            throw new AssertionError("v7.2 meta parse");
+        java.util.Map<String, ResyncLogic.LocalCode> meta2 =
+                ResyncLogic.parseMeta(ResyncLogic.serializeMeta(meta));
+        if (!meta2.get("333333").hasPlan()
+                || !"verified".equals(meta2.get("333333").state)
+                || meta2.get("111111").hasPlan())
+            throw new AssertionError("v7.2 meta roundtrip");
+        // Missing detection: on-router excluded, printed/ledger-only
+        // codes included, duplicates collapsed.
+        java.util.Set<String> routerNames =
+                new java.util.HashSet<>(java.util.Arrays.asList(
+                        "333333", "999999"));
+        java.util.Set<String> extra =
+                new java.util.HashSet<>(java.util.Arrays.asList(
+                        "444444", "333333", "111111"));
+        java.util.List<ResyncLogic.LocalCode> missing =
+                ResyncLogic.missing(meta, extra, routerNames);
+        if (missing.size() != 3)
+            throw new AssertionError("v7.2 missing count " + missing.size());
+        // Split: stored-plan + ledger-plan known, legacy unknown.
+        java.util.List<java.util.List<ResyncLogic.LocalCode>> split =
+                ResyncLogic.splitByPlan(missing,
+                        new java.util.HashSet<>(
+                                java.util.Collections.singletonList("444444")));
+        if (split.get(0).size() != 2 || split.get(1).size() != 1
+                || !"111111".equals(split.get(1).get(0).code))
+            throw new AssertionError("v7.2 split by plan");
+        // Unknown-plan codes are never auto-resent: no plan, no send.
+        if (split.get(1).get(0).hasPlan())
+            throw new AssertionError("v7.2 unknown must stay unknown");
+        // Present codes heal unverified state.
+        if (!ResyncLogic.presentCodes(meta, routerNames)
+                .contains("333333")
+                || ResyncLogic.presentCodes(meta, routerNames)
+                        .contains("222222"))
+            throw new AssertionError("v7.2 present codes");
+        // Resync button strings translate fully.
+        String enResync = Lang.tr(
+                "🔄  Gateway မှာ မရှိတဲ့ code တွေ ပြန်ပို့မယ်", true);
+        for (int i = 0; i < enResync.length(); i++) {
+            char ech = enResync.charAt(i);
+            if (ech >= '\u1000' && ech <= '\u109F')
+                throw new AssertionError("v7.2 english leftover: "
+                        + enResync);
+        }
+        System.out.println("v7.2 resync OK");
         System.out.println("UNIT TESTS PASS");
     }
 }

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -641,5 +642,149 @@ public final class VoucherLogic {
         double kb = b / 1024.0;
         if (kb >= 1) return String.format(Locale.US, "%.0f KB", kb);
         return b + " B";
+    }
+}
+
+/**
+ * Missing-voucher resync (v7.2): codes the app created/printed that
+ * never reached the gateway. Kept in this file because build/CI
+ * compile an explicit file list. Local record format:
+ * code \t createdMillis \t batch \t profile \t price \t limit
+ *      \t dataGb \t expiryMode \t state
+ * Legacy 3-field lines have no plan: unknown-plan, never guessed.
+ */
+
+final class ResyncLogic {
+    private ResyncLogic() { }
+
+    public static final String VERIFIED = "verified";
+    public static final String UNVERIFIED = "unverified";
+
+    /** One locally recorded code with whatever plan data we stored. */
+    public static final class LocalCode {
+        public String code = "";
+        public long createdMs = 0;
+        public String batch = "";
+        public String profile = "";
+        public int price = 0;
+        public String limit = "";
+        public double dataGb = 0;
+        public int expiryMode = 0;
+        public String state = "";
+
+        /** True when the stored record alone can rebuild the user. */
+        public boolean hasPlan() {
+            return !profile.trim().isEmpty() && !limit.trim().isEmpty();
+        }
+    }
+
+    private static String clean(String s) {
+        return s == null ? "" : s.replace('\t', ' ').replace('\n', ' ')
+                .replace('\r', ' ').trim();
+    }
+
+    /** Parse voucher_meta text; legacy 3-field lines stay unknown-plan. */
+    public static Map<String, LocalCode> parseMeta(String saved) {
+        Map<String, LocalCode> map = new LinkedHashMap<>();
+        if (saved == null || saved.isEmpty()) return map;
+        for (String line : saved.split("\n")) {
+            String[] p = line.split("\t", -1);
+            if (p.length < 3) continue;
+            LocalCode c = new LocalCode();
+            c.code = clean(p[0]);
+            if (c.code.isEmpty()) continue;
+            c.createdMs = VoucherLogic.parseLong(p[1]);
+            c.batch = clean(p[2]);
+            if (p.length > 3) c.profile = clean(p[3]);
+            if (p.length > 4) c.price = (int) VoucherLogic.parseLong(p[4]);
+            if (p.length > 5) c.limit = clean(p[5]);
+            if (p.length > 6) {
+                try { c.dataGb = Double.parseDouble(p[6].trim()); }
+                catch (Exception ignored) { c.dataGb = 0; }
+            }
+            if (p.length > 7) c.expiryMode =
+                    (int) VoucherLogic.parseLong(p[7]);
+            if (p.length > 8) c.state = clean(p[8]);
+            map.put(c.code, c);
+        }
+        return map;
+    }
+
+    public static String serializeMeta(Map<String, LocalCode> map) {
+        StringBuilder sb = new StringBuilder();
+        for (LocalCode c : map.values()) {
+            if (c.code == null || c.code.trim().isEmpty()) continue;
+            if (sb.length() > 0) sb.append("\n");
+            sb.append(clean(c.code)).append('\t').append(c.createdMs)
+                    .append('\t').append(clean(c.batch))
+                    .append('\t').append(clean(c.profile))
+                    .append('\t').append(c.price)
+                    .append('\t').append(clean(c.limit))
+                    .append('\t').append(c.dataGb)
+                    .append('\t').append(c.expiryMode)
+                    .append('\t').append(clean(c.state));
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Local codes missing on the router. Candidates come from the
+     * meta records plus extra local evidence (printed codes, sales
+     * ledger codes) that may have no meta row. Anything already on
+     * the router is excluded — resync never duplicates, and codes
+     * the owner deleted in the app have their meta/printed record
+     * removed at delete time so they are not resurrected.
+     */
+    public static List<LocalCode> missing(Map<String, LocalCode> meta,
+            Set<String> extraLocalCodes, Set<String> routerNames) {
+        Map<String, LocalCode> candidates = new LinkedHashMap<>();
+        if (meta != null) candidates.putAll(meta);
+        if (extraLocalCodes != null) {
+            for (String code : extraLocalCodes) {
+                String c = clean(code);
+                if (!c.isEmpty() && !candidates.containsKey(c)) {
+                    LocalCode lc = new LocalCode();
+                    lc.code = c;
+                    candidates.put(c, lc);
+                }
+            }
+        }
+        List<LocalCode> out = new ArrayList<>();
+        for (LocalCode c : candidates.values()) {
+            if (c.code.isEmpty() || "default-trial".equals(c.code))
+                continue;
+            if (routerNames != null && routerNames.contains(c.code))
+                continue;
+            out.add(c);
+        }
+        return out;
+    }
+
+    /** Split missing codes into plan-known (safe to resend) and
+     *  unknown-plan (owner must choose; never guessed). */
+    public static List<List<LocalCode>> splitByPlan(
+            List<LocalCode> missing, Set<String> ledgerPlanCodes) {
+        List<LocalCode> known = new ArrayList<>();
+        List<LocalCode> unknown = new ArrayList<>();
+        for (LocalCode c : missing) {
+            boolean ledgerPlan = ledgerPlanCodes != null
+                    && ledgerPlanCodes.contains(c.code);
+            if (c.hasPlan() || ledgerPlan) known.add(c);
+            else unknown.add(c);
+        }
+        List<List<LocalCode>> out = new ArrayList<>();
+        out.add(known);
+        out.add(unknown);
+        return out;
+    }
+
+    /** Codes recorded locally that ARE on the router (state heal). */
+    public static Set<String> presentCodes(Map<String, LocalCode> meta,
+            Set<String> routerNames) {
+        Set<String> out = new LinkedHashSet<>();
+        if (meta == null || routerNames == null) return out;
+        for (String code : meta.keySet())
+            if (routerNames.contains(code)) out.add(code);
+        return out;
     }
 }

@@ -22,6 +22,30 @@ final class Lang {
     private static final java.util.List<String> KEYS;
 
     static {
+        put("🔄  Gateway မှာ မရှိတဲ့ code တွေ ပြန်ပို့မယ်", "🔄  Resend codes missing on gateway");
+        put("Gateway မှာ မရှိတဲ့ code စစ်နေပါတယ်", "Checking codes missing on gateway");
+        put("မရှိတဲ့ code တွေ ပြန်ပို့နေပါတယ်", "Resending missing codes");
+        put("🔄 ပြန်ပို့စရာ မရှိပါ", "🔄 Nothing to resend");
+        put("ထုတ်ထားတဲ့ code အားလုံး Gateway ထဲမှာ ရှိပါတယ်။", "All created codes are on the gateway.");
+        put("Gateway မှာ မရှိတဲ့ code ", "Codes missing on gateway: ");
+        put(" ခု တွေ့ပါတယ်။ မူလပလန်အတိုင်း ပြန်ပို့နိုင်ပါတယ် —\n", ". They can be resent with their original plan —\n");
+        put("ပလန် မသိတဲ့ code ", "Unknown-plan codes: ");
+        put(" ခု — ခန့်မှန်းပြီး မပို့ပါ။ ပလန်ရွေးပေးမှ ပို့ပါမယ် —\n", " — never guessed. Pick a plan to send them —\n");
+        put("… နောက်ထပ် ", "… and ");
+        put("🔄 Gateway မှာ မရှိတဲ့ code တွေ", "🔄 Codes missing on gateway");
+        put("ပြန်ပို့မယ်", "Resend");
+        put("ပလန်ရွေးပြီး ပို့မယ်", "Pick plan and send");
+        put("ဒီ code တွေရဲ့ ပလန် ရွေးပါ", "Pick the plan for these codes");
+        put(" ခုလုံးကို ရွေးတဲ့ ပလန်နဲ့ ပို့ပါမယ်။ ", " codes will be sent with the picked plan. ");
+        put("ပလန် မတူတဲ့ code တွေ ပါနေရင် မပို့ပါနဲ့။", "Do not send if they are not all the same plan.");
+        put(" — ပလန် မသိပါ", " — unknown plan");
+        put("ပလန် profile မရှိတော့ပါ (", "plan profile no longer exists (");
+        put("✅ ပြန်ပို့ပြီးပါပြီ: ", "✅ Resent: ");
+        put("ရှိပြီးသား: ", "Already there: ");
+        put("❌ မရတာ: ", "❌ Failed: ");
+        put("🔄 ပြန်ပို့ပြီးပါပြီ", "🔄 Resend finished");
+        put(" — ဘောက်ချာစာမျက်နှာက ပြန်ပို့ခလုတ်နဲ့ ပြန်ပို့နိုင်ပါတယ်", " — use the resend button on the Voucher page");
+        put(" — ဘောက်ချာစာမျက်နှာက ပြန်ပို့ခလုတ်နဲ့ စစ်ပြီး ပြန်ပို့နိုင်ပါတယ်", " — check and resend with the resend button on the Voucher page");
         put("ဘောက်ချာ စစ်ဆေးမှု", "Voucher verification");
         put("ဘောက်ချာ စီမံခန့်ခွဲမှု", "Voucher management");
         put("ဒီ device က စာရင်းထဲကနဲ့ ", "This device no longer matches the list. ");

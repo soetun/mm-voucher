@@ -1145,6 +1145,11 @@ public class MainActivity extends Activity {
         legacyExpBtn.setOnClickListener(v -> legacyExpiryDialog());
         pages[2].addView(legacyExpBtn);
         pages[2].addView(spacer(6));
+        Button resyncBtn = outlineButton(
+                tr("🔄  Gateway မှာ မရှိတဲ့ code တွေ ပြန်ပို့မယ်"), TEAL);
+        resyncBtn.setOnClickListener(v -> resyncMissingDialog());
+        pages[2].addView(resyncBtn);
+        pages[2].addView(spacer(6));
         voucherList = new LinearLayout(this);
         voucherList.setOrientation(LinearLayout.VERTICAL);
         pages[2].addView(voucherList);
@@ -4471,6 +4476,14 @@ public class MainActivity extends Activity {
                                 random, codeType, codeLen);
                         if (used.contains(user)) continue;
                         String pass = user;
+                        // Record locally BEFORE sending, with plan:
+                        // if the connection dies mid-add, the code
+                        // is still known and resync can resend it
+                        // instead of it silently never existing.
+                        boolean hadMeta = localCodes().containsKey(user);
+                        recordVoucherMeta(
+                                java.util.Collections.singletonList(user),
+                                batch, pkg, ResyncLogic.UNVERIFIED);
                         try {
                             client.command(VoucherLogic.userAddArgs(
                                     user, pass, pkg.profile, effLimit,
@@ -4483,27 +4496,44 @@ public class MainActivity extends Activity {
                                     comment);
                             used.add(user);
                             if (mismatch == null) {
+                                recordVoucherMeta(
+                                        java.util.Collections
+                                                .singletonList(user),
+                                        batch, pkg,
+                                        ResyncLogic.VERIFIED);
                                 created.add(new String[]{user, pass});
                             } else {
+                                // Kept locally as unverified: resync
+                                // can repair/resend it, never sold.
                                 failed++;
                                 if (failReason.isEmpty())
                                     failReason = tr("ဘောက်ချာ စစ်ဆေးမှု")
-                                            + ": " + mismatch;
+                                            + ": " + mismatch
+                                            + tr(" — ဘောက်ချာစာမျက်နှာက ပြန်ပို့ခလုတ်နဲ့ ပြန်ပို့နိုင်ပါတယ်");
                             }
                             done = true;
                         } catch (java.io.IOException e) {
-                            // Connection lost mid-batch: codes already
-                            // created must still be recorded/shown.
+                            // Connection lost mid-batch: the attempted
+                            // code stays recorded unverified (it may
+                            // or may not be on the gateway); resync
+                            // checks and resends only if missing.
                             failed++;
                             if (failReason.isEmpty())
-                                failReason = tr("Router နဲ့ ချိတ်ဆက်မှု ပြတ်သွားပါတယ်");
+                                failReason = tr("Router နဲ့ ချိတ်ဆက်မှု ပြတ်သွားပါတယ်")
+                                        + tr(" — ဘောက်ချာစာမျက်နှာက ပြန်ပို့ခလုတ်နဲ့ စစ်ပြီး ပြန်ပို့နိုင်ပါတယ်");
                             done = true;
                             createCancelled = true;
                         } catch (MikroTikClient.MikroTikException e) {
                             if (VoucherLogic.isDuplicateTrap(e.getMessage())) {
+                                // Existing gateway user, not ours:
+                                // drop the record we just wrote.
+                                if (!hadMeta) forgetVoucherMeta(user);
                                 used.add(user);
                                 continue; // retry with a new code
                             }
+                            // Router rejected the add: code was
+                            // never issued, do not keep/resync it.
+                            if (!hadMeta) forgetVoucherMeta(user);
                             failed++;
                             if (failReason.isEmpty())
                                 failReason = PlanLogic.stageMessage(
@@ -4527,7 +4557,8 @@ public class MainActivity extends Activity {
                 lastCreated.addAll(created);
                 lastCreatedPkg = pkg;
                 lastLoginType = loginType;
-                if (!codes.isEmpty()) recordVoucherMeta(codes, batch);
+                if (!codes.isEmpty()) recordVoucherMeta(codes, batch,
+                        pkg, ResyncLogic.VERIFIED);
                 lastShareText = buildShareText(created, pkg, loginType);
                 StringBuilder display = new StringBuilder(pkg.label).append("\n");
                 for (String[] pair : created) {
@@ -4856,29 +4887,320 @@ public class MainActivity extends Activity {
     /** Local generation records: code -> [createdMillis, batch]. */
     private Map<String, String[]> voucherMeta() {
         Map<String, String[]> map = new HashMap<>();
-        String saved = prefs().getString("voucher_meta", "");
-        if (saved != null && !saved.isEmpty()) {
-            for (String line : saved.split("\n")) {
-                String[] parts = line.split("\t", -1);
-                if (parts.length >= 3) map.put(parts[0],
-                        new String[]{parts[1], parts[2]});
-            }
-        }
+        for (ResyncLogic.LocalCode c : localCodes().values())
+            map.put(c.code, new String[]{
+                    String.valueOf(c.createdMs), c.batch});
         return map;
     }
 
+    /** Full local records incl. plan data for resync (v7.2). */
+    private Map<String, ResyncLogic.LocalCode> localCodes() {
+        return ResyncLogic.parseMeta(
+                prefs().getString("voucher_meta", ""));
+    }
+
+    private void saveLocalCodes(Map<String, ResyncLogic.LocalCode> map) {
+        // commit (not apply): a code attempted right before a
+        // connection loss / app kill must still be recorded.
+        prefs().edit().putString("voucher_meta",
+                ResyncLogic.serializeMeta(map)).commit();
+    }
+
     private void recordVoucherMeta(List<String> codes, String batch) {
-        Map<String, String[]> map = voucherMeta();
+        recordVoucherMeta(codes, batch, null, "");
+    }
+
+    /**
+     * Record created/attempted codes locally WITH their plan, so a
+     * code that never reached the gateway can be resent later with
+     * the original plan (v7.2 resync). state is verified/unverified.
+     */
+    private void recordVoucherMeta(List<String> codes, String batch,
+                                   Pkg pkg, String state) {
+        if (codes == null || codes.isEmpty()) return;
+        Map<String, ResyncLogic.LocalCode> map = localCodes();
         long now = System.currentTimeMillis();
-        for (String code : codes)
-            map.put(code, new String[]{String.valueOf(now), batch});
-        StringBuilder sb = new StringBuilder();
-        for (Map.Entry<String, String[]> e : map.entrySet()) {
-            if (sb.length() > 0) sb.append("\n");
-            sb.append(e.getKey()).append("\t").append(e.getValue()[0])
-                    .append("\t").append(e.getValue()[1]);
+        for (String code : codes) {
+            ResyncLogic.LocalCode c = map.get(code);
+            if (c == null) {
+                c = new ResyncLogic.LocalCode();
+                c.code = code;
+                c.createdMs = now;
+                map.put(code, c);
+            }
+            if (batch != null && !batch.isEmpty()) c.batch = batch;
+            if (pkg != null) {
+                c.profile = pkg.profile;
+                c.price = pkg.price;
+                c.limit = pkg.limit;
+                c.dataGb = pkg.dataGb;
+                c.expiryMode = pkg.expiryMode;
+            }
+            if (state != null && !state.isEmpty()) c.state = state;
         }
-        prefs().edit().putString("voucher_meta", sb.toString()).apply();
+        saveLocalCodes(map);
+    }
+
+    /** Forget a local record (deleted in app / rejected create), so
+     *  resync never resurrects a code the owner removed. */
+    private void forgetVoucherMeta(String code) {
+        if (code == null || code.isEmpty()) return;
+        Map<String, ResyncLogic.LocalCode> map = localCodes();
+        if (map.remove(code) != null) saveLocalCodes(map);
+    }
+
+    // ------------------------------------------ missing-code resync
+
+    /** Plan to rebuild one local code with, or null if unknown.
+     *  Stored plan data wins over today's edited plan; a sales
+     *  ledger profile is the fallback for legacy records. */
+    private Pkg pkgForLocal(ResyncLogic.LocalCode c,
+                            Map<String, String> ledgerPlanByCode) {
+        if (c.hasPlan()) {
+            Pkg base = planForProfile(c.profile);
+            Pkg p = new Pkg(c.profile, c.profile, c.limit,
+                    c.price > 0 ? c.price
+                            : (base != null ? base.price : 0),
+                    base != null ? base.rate : "5M/5M",
+                    base != null ? base.name : c.profile, c.dataGb);
+            if (base != null) {
+                p.sharedUsers = base.sharedUsers;
+                p.macBind = base.macBind;
+                p.planType = base.planType;
+            }
+            p.expiryMode = c.expiryMode;
+            return p;
+        }
+        String profile = ledgerPlanByCode == null ? null
+                : ledgerPlanByCode.get(c.code);
+        if (profile != null && !profile.isEmpty()) {
+            Pkg base = planForProfile(profile);
+            if (base != null) return base;
+        }
+        return null;
+    }
+
+    /** Ledger code -> profile, any router id (IP changes split ids). */
+    private Map<String, String> ledgerPlanByCode() {
+        Map<String, String> map = new HashMap<>();
+        for (SalesLedger.Sale s : salesLedger().list())
+            if (!s.code.isEmpty() && !s.plan.isEmpty())
+                map.putIfAbsent(s.code, s.plan);
+        return map;
+    }
+
+    /**
+     * Compare local created/printed codes with the gateway and
+     * offer to resend the missing ones (v7.2). Plan-known codes
+     * resend with their original plan; unknown-plan codes are
+     * listed separately and only sent after the owner picks a
+     * plan — never guessed. Nothing is ever deleted here.
+     */
+    private void resyncMissingDialog() {
+        withClient(tr("Gateway မှာ မရှိတဲ့ code စစ်နေပါတယ်"), client -> {
+            List<Map<String, String>> rows = query(client,
+                    "/ip/hotspot/user/print",
+                    "=.proplist=name,profile");
+            java.util.Set<String> routerNames = new HashSet<>();
+            for (Map<String, String> r : rows) {
+                String n = r.getOrDefault("name", "").trim();
+                if (!n.isEmpty()) routerNames.add(n);
+            }
+            Map<String, ResyncLogic.LocalCode> meta = localCodes();
+            // Heal state: recorded codes that ARE on the gateway
+            // (e.g. add succeeded before a connection loss).
+            boolean healed = false;
+            for (String code : ResyncLogic.presentCodes(meta,
+                    routerNames)) {
+                ResyncLogic.LocalCode c = meta.get(code);
+                if (c != null && !ResyncLogic.VERIFIED.equals(c.state)) {
+                    c.state = ResyncLogic.VERIFIED;
+                    healed = true;
+                }
+            }
+            if (healed) saveLocalCodes(meta);
+            java.util.Set<String> extra = new HashSet<>(printedCodes());
+            Map<String, String> ledgerPlan = ledgerPlanByCode();
+            extra.addAll(ledgerPlan.keySet());
+            List<ResyncLogic.LocalCode> missing =
+                    ResyncLogic.missing(meta, extra, routerNames);
+            List<ResyncLogic.LocalCode> known = new ArrayList<>();
+            List<ResyncLogic.LocalCode> unknown = new ArrayList<>();
+            for (ResyncLogic.LocalCode c : missing) {
+                if (pkgForLocal(c, ledgerPlan) != null) known.add(c);
+                else unknown.add(c);
+            }
+            ui.post(() -> showResyncDialog(known, unknown, ledgerPlan));
+        });
+    }
+
+    private String codeListText(List<ResyncLogic.LocalCode> items,
+                                Map<String, String> ledgerPlan,
+                                boolean withPlan) {
+        StringBuilder sb = new StringBuilder();
+        int shown = Math.min(items.size(), 25);
+        for (int i = 0; i < shown; i++) {
+            ResyncLogic.LocalCode c = items.get(i);
+            sb.append("• ").append(c.code);
+            if (withPlan) {
+                Pkg p = pkgForLocal(c, ledgerPlan);
+                if (p != null) sb.append("  —  ").append(planSummary(p));
+            }
+            sb.append("\n");
+        }
+        if (items.size() > shown)
+            sb.append(tr("… နောက်ထပ် "))
+                    .append(items.size() - shown).append(tr(" ခု\n"));
+        return sb.toString();
+    }
+
+    private void showResyncDialog(
+            List<ResyncLogic.LocalCode> known,
+            List<ResyncLogic.LocalCode> unknown,
+            Map<String, String> ledgerPlan) {
+        if (known.isEmpty() && unknown.isEmpty()) {
+            infoDialog(tr("🔄 ပြန်ပို့စရာ မရှိပါ"),
+                    tr("ထုတ်ထားတဲ့ code အားလုံး Gateway ထဲမှာ ရှိပါတယ်။"));
+            return;
+        }
+        StringBuilder msg = new StringBuilder();
+        if (!known.isEmpty()) {
+            msg.append(tr("Gateway မှာ မရှိတဲ့ code "))
+                    .append(known.size())
+                    .append(tr(" ခု တွေ့ပါတယ်။ မူလပလန်အတိုင်း ပြန်ပို့နိုင်ပါတယ် —\n"));
+            msg.append(codeListText(known, ledgerPlan, true));
+        }
+        if (!unknown.isEmpty()) {
+            if (msg.length() > 0) msg.append("\n");
+            msg.append(tr("ပလန် မသိတဲ့ code "))
+                    .append(unknown.size())
+                    .append(tr(" ခု — ခန့်မှန်းပြီး မပို့ပါ။ ပလန်ရွေးပေးမှ ပို့ပါမယ် —\n"));
+            msg.append(codeListText(unknown, ledgerPlan, false));
+        }
+        AlertDialog.Builder b = dlg()
+                .setTitle(tr("🔄 Gateway မှာ မရှိတဲ့ code တွေ"))
+                .setMessage(msg.toString())
+                .setNegativeButton(tr("မလုပ်တော့ပါ"), null);
+        if (!known.isEmpty())
+            b.setPositiveButton(tr("ပြန်ပို့မယ်"),
+                    (d, w) -> doResync(known, null, ledgerPlan));
+        if (!unknown.isEmpty())
+            b.setNeutralButton(tr("ပလန်ရွေးပြီး ပို့မယ်"),
+                    (d, w) -> choosePlanForUnknown(unknown, ledgerPlan));
+        b.show();
+    }
+
+    /** Owner picks the plan for unknown-plan codes (never guessed). */
+    private void choosePlanForUnknown(
+            List<ResyncLogic.LocalCode> unknown,
+            Map<String, String> ledgerPlan) {
+        if (packages.isEmpty()) {
+            infoDialog(tr("ပလန် မရှိသေးပါ"),
+                    tr("ပလန် စာမျက်နှာမှာ အရင် ပလန် ဆောက်ပါ။"));
+            return;
+        }
+        String[] labels = new String[packages.size()];
+        for (int i = 0; i < packages.size(); i++)
+            labels[i] = planSummary(packages.get(i));
+        dlg().setTitle(tr("ဒီ code တွေရဲ့ ပလန် ရွေးပါ"))
+                .setMessage(tr("ပလန် မသိတဲ့ code ") + unknown.size()
+                        + tr(" ခုလုံးကို ရွေးတဲ့ ပလန်နဲ့ ပို့ပါမယ်။ ")
+                        + tr("ပလန် မတူတဲ့ code တွေ ပါနေရင် မပို့ပါနဲ့။"))
+                .setSingleChoiceItems(labels, -1, (d, which) -> {
+                    d.dismiss();
+                    doResync(unknown, packages.get(which), ledgerPlan);
+                })
+                .setNegativeButton(tr("မလုပ်တော့ပါ"), null).show();
+    }
+
+    /** Re-create missing codes on the gateway, verify each one. */
+    private void doResync(List<ResyncLogic.LocalCode> items,
+                          Pkg assigned, Map<String, String> ledgerPlan) {
+        withClient(tr("မရှိတဲ့ code တွေ ပြန်ပို့နေပါတယ်"), client -> {
+            ensureValiditySystem(client);
+            int ok = 0, already = 0, failed = 0;
+            String firstFail = "";
+            java.util.Set<String> ensured = new HashSet<>();
+            String today = new SimpleDateFormat("yyyy-MM-dd HH:mm",
+                    Locale.US).format(new Date());
+            for (ResyncLogic.LocalCode c : items) {
+                Pkg pkg = assigned != null ? assigned
+                        : pkgForLocal(c, ledgerPlan);
+                if (pkg == null) {
+                    failed++;
+                    if (firstFail.isEmpty())
+                        firstFail = c.code + tr(" — ပလန် မသိပါ");
+                    continue;
+                }
+                try {
+                    // Never duplicate: re-check right before adding.
+                    if (!query(client, "/ip/hotspot/user/print",
+                            "?name=" + c.code).isEmpty()) {
+                        already++;
+                        recordVoucherMeta(
+                                java.util.Collections.singletonList(c.code),
+                                c.batch, pkg, ResyncLogic.VERIFIED);
+                        continue;
+                    }
+                    if (ensured.add(pkg.profile)) {
+                        if (planForProfile(pkg.profile) != null) {
+                            ensureProfile(client, pkg);
+                        } else if (query(client,
+                                "/ip/hotspot/user/profile/print",
+                                "?name=" + pkg.profile).isEmpty()) {
+                            // Plan deleted and profile gone: do not
+                            // invent speed/settings for it.
+                            throw new Exception(tr("ပလန် profile မရှိတော့ပါ (")
+                                    + pkg.profile + ")");
+                        }
+                    }
+                    String batch = c.batch == null || c.batch.isEmpty()
+                            ? today : c.batch;
+                    String comment = ValidityLogic.voucherComment(
+                            pkg.price, batch, pkg.limit,
+                            pkg.expiryMode == 0);
+                    String effLimit = ValidityLogic.effectiveLimitUptime(
+                            pkg.limit, pkg.expiryMode == 0);
+                    long effBytes = PlanLogic.gbToBytes(pkg.dataGb);
+                    client.command(VoucherLogic.userAddArgs(
+                            c.code, c.code, pkg.profile, effLimit,
+                            effBytes, comment));
+                    String mismatch = verifyCreatedVoucher(client,
+                            c.code, pkg.profile, effLimit,
+                            VoucherLogic.durationSeconds(effLimit),
+                            effBytes, comment);
+                    if (mismatch == null) {
+                        ok++;
+                        recordVoucherMeta(
+                                java.util.Collections.singletonList(c.code),
+                                batch, pkg, ResyncLogic.VERIFIED);
+                    } else {
+                        failed++;
+                        if (firstFail.isEmpty())
+                            firstFail = c.code + " — " + mismatch;
+                    }
+                } catch (Exception e) {
+                    failed++;
+                    if (firstFail.isEmpty())
+                        firstFail = c.code + " — " + e.getMessage();
+                }
+            }
+            try { fetchVouchersQuiet(client); } catch (Exception ignored) { }
+            final int fOk = ok, fAlready = already, fFailed = failed;
+            final String fFirst = firstFail;
+            ui.post(() -> {
+                StringBuilder msg = new StringBuilder();
+                msg.append(tr("✅ ပြန်ပို့ပြီးပါပြီ: ")).append(fOk)
+                        .append(tr(" ခု\n"));
+                if (fAlready > 0)
+                    msg.append(tr("ရှိပြီးသား: ")).append(fAlready)
+                            .append(tr(" ခု\n"));
+                if (fFailed > 0)
+                    msg.append(tr("❌ မရတာ: ")).append(fFailed)
+                            .append(tr(" ခု\n")).append(fFirst);
+                infoDialog(tr("🔄 ပြန်ပို့ပြီးပါပြီ"), msg.toString());
+            });
+        });
     }
 
     private List<String> batchLabels() {
@@ -5578,10 +5900,12 @@ public class MainActivity extends Activity {
                 "?name=" + name).isEmpty())
             throw new Exception(tr("ဖျက်မရပါ၊ code ကျန်နေသေးတယ်: ")
                     + name);
-        // Deleted codes must not stay printable/shareable.
+        // Deleted codes must not stay printable/shareable, and
+        // resync must never resurrect a code the owner deleted.
         lastCodes.remove(name);
         lastCreated.removeIf(pair -> pair[0].equals(name));
         forgetPrinted(name);
+        forgetVoucherMeta(name);
     }
 
     /** Bulk clean: expired / used vouchers only, count + confirm first. */
